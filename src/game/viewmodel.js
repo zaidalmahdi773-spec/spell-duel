@@ -80,6 +80,8 @@ export function buildHudView({ mode, session, combat, hunt, abilityController, a
     essence: hunting ? hunt.getEssence() : 0,
     combo: hunting ? hunt.getCombo() : 0,
     relicChoices: hunting ? hunt.getRelicChoices() : null,
+    relicHoverIndex: hunting ? hunt.getRelicHoverIndex() : -1,
+    relicProgress: hunting ? hunt.getRelicProgress() : 0,
     huntResult: hunting && hunt.isOver() ? (hunt.isWon() ? 'win' : 'loss') : null,
     won: hunting && hunt.isOver() ? hunt.isWon() : null,
     elapsedMs: hunting ? hunt.getElapsedMs() : 0,

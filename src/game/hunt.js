@@ -276,7 +276,11 @@ export function createHunt({ emit, flash, shake, toast, playSFX, vibrate, now, g
       const b = encounter ? encounter.getBoss() : null;
       return b ? { name: b.name, hpRatio: b.hpRatio, hp: b.hp, maxHp: b.maxHp, element: b.element } : null;
     },
-    getRelicChoices: () => (phase === 'relic' ? choices.map((id) => relicDef(id)) : null),
+    getRelicChoices: () => (phase === 'relic'
+      ? choices.map((id, i) => ({ ...relicDef(id), progress: picker && picker.getHoverIndex() === i ? picker.getProgress() : 0 }))
+      : null),
+    getRelicHoverIndex: () => (picker ? picker.getHoverIndex() : -1),
+    getRelicProgress: () => (picker ? picker.getProgress() : 0),
     getEssence: () => essence,
     getCombo: () => (encounter ? encounter.getCombo() : 0),
     getOwnedRelics: () => [...owned],
