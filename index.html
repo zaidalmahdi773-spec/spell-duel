@@ -24,7 +24,7 @@
           </svg>
         </button>
 
-        <div class="enemy-hp-wrap" aria-label="صحة الخصم">
+        <div class="enemy-hp-wrap" id="enemyHpWrap" aria-label="صحة الخصم">
           <div class="bar-head">
             <span id="enemyLabel">الخصم</span>
             <span class="bar-num" id="enemyHpText">100</span>
@@ -33,12 +33,29 @@
             <div class="bar-fill enemy" id="enemyHpBar" style="width: 100%;"></div>
           </div>
         </div>
+
+        <div class="boss-bar-wrap hidden" id="bossBarWrap" aria-label="شريط صحة الزعيم">
+          <div class="boss-head">
+            <span class="boss-name" id="bossName">المارد</span>
+            <span class="boss-weak" id="bossWeak" title="العنصر الذي يضعفه">
+              <span class="boss-weak-label" id="bossWeakLabel">يضعفه:</span>
+              <span class="boss-weak-icon" id="bossWeakIcon" aria-hidden="true"></span>
+            </span>
+            <span class="bar-num" id="bossHpText">100</span>
+          </div>
+          <div class="bar-track boss-track">
+            <div class="bar-fill boss" id="bossHpBar" style="width: 100%;"></div>
+          </div>
+        </div>
       </div>
 
       <div class="status-strip">
         <span class="status-chip">
           <span class="dot" id="trackDot"></span>
           <span id="trackStatus">في انتظار البدء</span>
+        </span>
+        <span class="status-chip wave-chip hidden" id="wavePill">
+          <span id="waveText">الموجة 1 من 4</span>
         </span>
         <span class="status-chip" id="gesturePill">
           <span id="gestureText">الوضعية: —</span>
@@ -232,7 +249,7 @@
         <div class="end-icon" id="endIcon" aria-hidden="true"></div>
         <h1 id="endTitle">انتصرت!</h1>
         <p id="endSubtitle">تمكّنت من هزيمة الخصم في هذه الجولة.</p>
-        <div class="end-stats">
+        <div class="end-stats" id="endStats">
           <div class="stat-box">
             <span class="stat-label">صحتك</span>
             <span class="stat-val" id="endPlayerHp">100</span>
@@ -240,6 +257,10 @@
           <div class="stat-box">
             <span class="stat-label">صحة الخصم</span>
             <span class="stat-val" id="endEnemyHp">0</span>
+          </div>
+          <div class="stat-box hidden" id="endTimeBox">
+            <span class="stat-label">زمن الجولة</span>
+            <span class="stat-val" id="endRoundTime">0:00</span>
           </div>
         </div>
         <div class="overlay-actions">
@@ -299,6 +320,7 @@
           <button class="btn" id="joinBtn" type="button">انضمام</button>
         </div>
         <div class="overlay-actions">
+          <button class="btn hunt" id="startHuntBtn" type="button">مطاردة</button>
           <button class="btn primary" id="startCamBtn" type="button">تشغيل الكاميرا وتتبع اليد</button>
           <button class="btn" id="startDemoBtn" type="button">تجربة فورية بدون كاميرا</button>
         </div>
