@@ -115,6 +115,36 @@ function markTutorialDone() {
   }
 }
 
+const HUNT_BEST_KEY = 'spell-duel-hunt-best';
+
+const ROOM_KIND_LABELS = {
+  combat: 'قتال',
+  boss: 'زعيم',
+  puzzle: 'لغز'
+};
+
+function readHuntBest() {
+  try {
+    const raw = window.localStorage.getItem(HUNT_BEST_KEY);
+    if (!raw) return { essence: 0, timeMs: null };
+    const parsed = JSON.parse(raw);
+    return {
+      essence: Number.isFinite(parsed?.essence) ? parsed.essence : 0,
+      timeMs: Number.isFinite(parsed?.timeMs) ? parsed.timeMs : null
+    };
+  } catch {
+    return { essence: 0, timeMs: null };
+  }
+}
+
+function saveHuntBest(best) {
+  try {
+    window.localStorage.setItem(HUNT_BEST_KEY, JSON.stringify(best));
+  } catch {
+    // التخزين غير متاح
+  }
+}
+
 const WEAKNESS_MAP = {
   fire: 'ice',
   ice: 'lightning',
@@ -168,6 +198,15 @@ export function createHud(root) {
   const bossHpBar = $('bossHpBar');
   const wavePill = $('wavePill');
   const waveText = $('waveText');
+  const roomProgressWrap = $('roomProgressWrap');
+  const roomProgressLabel = $('roomProgressLabel');
+  const roomDots = $('roomDots');
+  const essencePill = $('essencePill');
+  const essenceText = $('essenceText');
+  const comboPill = $('comboPill');
+  const comboText = $('comboText');
+  const relicOverlay = $('relicOverlay');
+  const relicCards = Array.from(root.querySelectorAll('.relic-card'));
   const playerHpText = $('playerHpText');
   const playerHpBar = $('playerHpBar');
   const manaText = $('manaText');
@@ -212,10 +251,16 @@ export function createHud(root) {
   const endTitle = $('endTitle');
   const endSubtitle = $('endSubtitle');
   const endStats = $('endStats');
+  const endPlayerHpBox = $('endPlayerHpBox');
+  const endEnemyHpBox = $('endEnemyHpBox');
   const endPlayerHp = $('endPlayerHp');
   const endEnemyHp = $('endEnemyHp');
   const endTimeBox = $('endTimeBox');
   const endRoundTime = $('endRoundTime');
+  const endEssenceBox = $('endEssenceBox');
+  const endEssence = $('endEssence');
+  const endBestBox = $('endBestBox');
+  const endBest = $('endBest');
   const newRoundBtn = $('newRoundBtn');
 
   const handlers = {};
@@ -230,6 +275,8 @@ export function createHud(root) {
   let gameStarted = false;
   let huntStartedAt = null;
   let huntEndedAt = null;
+  let currentRelicChoices = [];
+  let recordedBestForRound = false;
 
   function trigger(action, arg) {
     if (handlers[action]) handlers[action](arg);
@@ -355,11 +402,39 @@ export function createHud(root) {
     }
   }
 
+  function updateRelicCards(choices, view) {
+    if (!Array.isArray(choices) || choices.length === 0) {
+      currentRelicChoices = [];
+      setClass(relicOverlay, 'relicOverlay', 'relic-overlay hidden');
+      return false;
+    }
+    currentRelicChoices = choices;
+    setClass(relicOverlay, 'relicOverlay', 'relic-overlay');
+    for (let i = 0; i < relicCards.length; i++) {
+      const cardEl = relicCards[i];
+      const item = choices[i];
+      if (!item) {
+        setClass(cardEl, 'relicCard:' + i, 'relic-card hidden');
+        continue;
+      }
+      const prog = Math.max(0, Math.min(1, item.progress ?? (view.relicHoverIndex === i ? (view.relicProgress ?? 0) : 0)));
+      const ringEl = cardEl.querySelector('.relic-ring-fill');
+      const nameEl = cardEl.querySelector('.relic-name');
+      const descEl = cardEl.querySelector('.relic-desc');
+      setClass(cardEl, 'relicCard:' + i, prog > 0 ? 'relic-card hovered' : 'relic-card');
+      setAttr(ringEl, 'relicRing:' + i, 'stroke-dashoffset', `${((1 - prog) * 100).toFixed(1)}`);
+      setText(nameEl, 'relicName:' + i, item.name || item.id);
+      setText(descEl, 'relicDesc:' + i, item.desc || '');
+    }
+    return true;
+  }
+
   function updateEndScreen(playerHp, enemyHp, view, huntActive) {
     const hasExplicitResult = huntActive && (view.huntResult === 'win' || view.huntResult === 'loss' || typeof view.won === 'boolean');
     const showEnd = gameStarted && (hasExplicitResult || playerHp <= 0 || enemyHp <= 0);
     if (!showEnd) {
       huntEndedAt = null;
+      recordedBestForRound = false;
       setClass(endOverlay, 'endOverlay', 'overlay hidden');
       return;
     }
@@ -377,7 +452,7 @@ export function createHud(root) {
       endSubtitle,
       'endSubtitle',
       huntActive
-        ? (won ? 'قضيت على جميع الموجات وهزمت الزعيم!' : 'تغلّبت عليك الموجات، أعد المحاولة.')
+        ? (won ? 'قضيت على جميع الغرف وهزمت الزعيم!' : 'تغلّبت عليك الغرف، أعد المحاولة.')
         : (won ? 'تمكّنت من هزيمة الخصم في هذه الجولة.' : 'نفدت صحتك، استعد وحاول مرة أخرى.')
     );
     setText(endPlayerHp, 'endPlayerHp', `${Math.max(0, Math.round(playerHp))}`);
@@ -385,13 +460,32 @@ export function createHud(root) {
 
     if (huntActive) {
       const elapsedMs = view.elapsedMs ?? view.durationMs ?? view.timeMs ?? (huntStartedAt !== null ? huntEndedAt - huntStartedAt : 0);
+      const essenceVal = Math.max(0, Math.round(view.essence ?? 0));
+      const best = readHuntBest();
+      if (!recordedBestForRound) {
+        recordedBestForRound = true;
+        let updated = false;
+        if (essenceVal > best.essence) { best.essence = essenceVal; updated = true; }
+        if (won && (best.timeMs === null || elapsedMs < best.timeMs)) { best.timeMs = elapsedMs; updated = true; }
+        if (updated) saveHuntBest(best);
+      }
+      setClass(endPlayerHpBox, 'endPlayerHpBox', 'stat-box hidden');
+      setClass(endEnemyHpBox, 'endEnemyHpBox', 'stat-box hidden');
       setClass(endStats, 'endStats', 'end-stats has-time');
       setClass(endTimeBox, 'endTimeBox', 'stat-box');
+      setClass(endEssenceBox, 'endEssenceBox', 'stat-box');
+      setClass(endBestBox, 'endBestBox', 'stat-box');
       setText(endRoundTime, 'endRoundTime', formatDuration(elapsedMs));
+      setText(endEssence, 'endEssence', `${essenceVal}`);
+      setText(endBest, 'endBest', best.timeMs !== null ? `${best.essence} • ${formatDuration(best.timeMs)}` : `${best.essence}`);
       setText(newRoundBtn, 'newRoundBtn', 'حاول ثانية');
     } else {
+      setClass(endPlayerHpBox, 'endPlayerHpBox', 'stat-box');
+      setClass(endEnemyHpBox, 'endEnemyHpBox', 'stat-box');
       setClass(endStats, 'endStats', 'end-stats');
       setClass(endTimeBox, 'endTimeBox', 'stat-box hidden');
+      setClass(endEssenceBox, 'endEssenceBox', 'stat-box hidden');
+      setClass(endBestBox, 'endBestBox', 'stat-box hidden');
       setText(newRoundBtn, 'newRoundBtn', 'جولة جديدة');
     }
   }
@@ -403,8 +497,43 @@ export function createHud(root) {
 
     const conn = view.connection || { state: 'offline', text: 'غير متصل' };
     const duelActive = view.mode === 'duel' || inDuelMode || conn.state === 'connected' || conn.state === 'waiting';
-    const huntActive = view.mode === 'hunt' || inHuntMode || Boolean(view.wave) || Boolean(view.boss);
+    const huntActive = view.mode === 'hunt' || inHuntMode || Boolean(view.wave) || Boolean(view.room) || Boolean(view.boss);
     const trainingOnly = !duelActive && !huntActive;
+
+    // شريط تقدم الغرف (من view.room)
+    if (view.room) {
+      const rCur = Math.max(1, view.room.current ?? 1);
+      const rTot = Math.max(1, view.room.total ?? 1);
+      const kindLabel = ROOM_KIND_LABELS[view.room.kind] || '';
+      setClass(roomProgressWrap, 'roomProgressWrap', 'room-progress');
+      setText(roomProgressLabel, 'roomProgressLabel', kindLabel ? `الغرفة ${rCur} من ${rTot} • ${kindLabel}` : `الغرفة ${rCur} من ${rTot}`);
+      let dotsHtml = '';
+      for (let i = 1; i <= rTot; i++) {
+        const cls = i < rCur ? 'room-dot done' : (i === rCur ? 'room-dot active' : 'room-dot');
+        const bossCls = i === rTot ? ' boss' : '';
+        dotsHtml += `<span class="${cls}${bossCls}"></span>`;
+      }
+      setHtml(roomDots, 'roomDots', dotsHtml);
+    } else {
+      setClass(roomProgressWrap, 'roomProgressWrap', 'room-progress hidden');
+    }
+
+    // عداد الجوهر والتركيبة (في المطاردة)
+    if (huntActive) {
+      const ess = Math.max(0, Math.round(view.essence ?? 0));
+      setClass(essencePill, 'essencePill', 'status-chip essence-chip');
+      setText(essenceText, 'essenceText', `${ess}`);
+      const cmb = Math.max(0, Math.round(view.combo ?? 0));
+      if (cmb > 1) {
+        setClass(comboPill, 'comboPill', 'status-chip combo-chip');
+        setText(comboText, 'comboText', `×${cmb}`);
+      } else {
+        setClass(comboPill, 'comboPill', 'status-chip combo-chip hidden');
+      }
+    } else {
+      setClass(essencePill, 'essencePill', 'status-chip essence-chip hidden');
+      setClass(comboPill, 'comboPill', 'status-chip combo-chip hidden');
+    }
 
     // عداد الموجة (من view.wave)
     if (view.wave) {
@@ -423,7 +552,9 @@ export function createHud(root) {
       const weakEl = WEAKNESS_MAP[el];
       const maxHp = boss.maxHp > 0 ? boss.maxHp : MAX_HP;
       const bHp = Math.max(0, boss.hp ?? 0);
-      const bPct = `${Math.max(0, Math.min(100, (bHp / maxHp) * 100))}%`;
+      const bPct = Number.isFinite(boss.hpRatio)
+        ? `${Math.max(0, Math.min(100, boss.hpRatio * 100))}%`
+        : `${Math.max(0, Math.min(100, (bHp / maxHp) * 100))}%`;
       setClass(enemyHpWrap, 'enemyHpWrap', 'enemy-hp-wrap hidden');
       setClass(bossBarWrap, 'bossBarWrap', `boss-bar-wrap ${el}`);
       setText(bossName, 'bossName', boss.name || 'الزعيم');
@@ -486,6 +617,8 @@ export function createHud(root) {
       setClass(armedBadge, 'armedBadge', 'armed-badge hidden');
     }
 
+    const pickingRelic = updateRelicCards(view.relicChoices, view);
+
     for (const chip of spellChips) {
       const sp = chip.dataset.spell;
       const cost = SPELLS[sp]?.cost ?? 0;
@@ -495,7 +628,10 @@ export function createHud(root) {
         setClass(
           chip,
           'chip:' + sp,
-          'spell-chip shield-btn' + (shieldUp ? ' active' : '') + (lowEnergy ? ' low-energy' : '')
+          'spell-chip shield-btn'
+            + (shieldUp ? ' active' : '')
+            + (lowEnergy ? ' low-energy' : '')
+            + (pickingRelic ? ' disabled' : '')
         );
       } else {
         setClass(
@@ -612,6 +748,14 @@ export function createHud(root) {
     stopTutorial(true);
     toast('تم تخطي التدريب');
   });
+
+  // اختيار بطاقة أثر باللمس
+  for (let i = 0; i < relicCards.length; i++) {
+    relicCards[i].addEventListener('click', () => {
+      const item = currentRelicChoices[i];
+      if (item && item.id) trigger('pick-relic', item.id);
+    });
+  }
 
   // شاشة الفوز/الخسارة
   newRoundBtn.addEventListener('click', () => {

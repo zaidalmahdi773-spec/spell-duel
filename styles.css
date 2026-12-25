@@ -421,6 +421,207 @@ button.btn.hunt {
   grid-template-columns: repeat(3, 1fr);
 }
 
+/* شريط تقدم الغرف (مطاردة) */
+.room-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(12, 16, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.room-progress.hidden,
+.essence-chip.hidden,
+.combo-chip.hidden {
+  display: none;
+}
+
+.room-progress-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.room-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.room-dot {
+  width: 14px;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 0.2s ease, width 0.2s ease;
+}
+
+.room-dot.done {
+  background: #22c55e;
+}
+
+.room-dot.active {
+  width: 22px;
+  background: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.65);
+}
+
+.room-dot.boss {
+  border: 1px solid rgba(248, 113, 113, 0.8);
+}
+
+.room-dot.boss.active {
+  background: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+}
+
+.essence-chip {
+  border-color: rgba(253, 224, 71, 0.55);
+  color: #fef08a;
+  font-variant-numeric: tabular-nums;
+}
+
+.combo-chip {
+  border-color: rgba(251, 146, 60, 0.75);
+  background: rgba(124, 45, 18, 0.72);
+  color: #ffedd5;
+  font-variant-numeric: tabular-nums;
+}
+
+/* بطاقات اختيار الآثار الثلاث */
+.relic-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: calc(14px + var(--safe-top)) calc(12px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  background: rgba(7, 10, 20, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+.relic-overlay.hidden {
+  display: none;
+}
+
+.relic-head {
+  font-size: 16px;
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.relic-hint {
+  font-size: 11.5px;
+  color: #cbd5e1;
+  margin-bottom: 4px;
+}
+
+.relic-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  width: 100%;
+  max-width: 680px;
+}
+
+.relic-card {
+  appearance: none;
+  position: relative;
+  min-height: 154px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(251, 191, 36, 0.42);
+  background: rgba(15, 23, 42, 0.92);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.relic-card:active {
+  transform: scale(0.96);
+}
+
+.relic-card.hovered {
+  border-color: #fde047;
+  box-shadow: 0 0 20px rgba(253, 224, 71, 0.35);
+}
+
+.relic-card.hidden {
+  display: none;
+}
+
+.relic-ring {
+  width: 52px;
+  height: 52px;
+  transform: rotate(-90deg);
+}
+
+.relic-ring-bg {
+  fill: rgba(255, 255, 255, 0.04);
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 4;
+}
+
+.relic-ring-fill {
+  fill: none;
+  stroke: #fde047;
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.08s linear;
+}
+
+.relic-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fef9c3;
+}
+
+.relic-desc {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #cbd5e1;
+}
+
+.spell-chip.shield-btn.disabled {
+  opacity: 0.35;
+  pointer-events: none;
+  filter: grayscale(0.7);
+}
+
+@media (orientation: landscape) and (max-height: 460px) {
+  .room-progress {
+    width: auto;
+    margin: 0;
+  }
+
+  .relic-card {
+    min-height: 120px;
+    padding: 8px 6px;
+    gap: 4px;
+  }
+
+  .relic-ring {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 .dot {
   flex: 0 0 7px;
   width: 7px;
