@@ -19,7 +19,7 @@ const hud = createHud(appEl);
 const state = createState();
 let width = 0, height = 0;
 let muted = false, showSkeleton = true;
-let lastVideoTime = -1, currentLandmarks = null;
+let lastVideoTime = -1, currentLandmarks = null, currentAim = null;
 let status = { text: 'في انتظار البدء', kind: '' };
 let mode = 'training'; // 'training' | 'duel'
 let wasRoundOver = false;
@@ -77,17 +77,31 @@ function armedAbility() {
   return abilityController.spell || (abilityController.shield ? 'shield' : null);
 }
 
-function castSpell(spell, originX, originY, targetX, targetY) {
+function castSpell(spell, originX, originY, targetX, targetY, miss = false) {
   if (!spell) { hud.toast('اختر تعويذة أولاً', 1400); return; }
   if (inDuel()) {
     session.cast(spell, performance.now());
     return;
   }
-  combat.castSpell(spell, originX, originY, targetX, targetY);
+  combat.castSpell(spell, originX, originY, targetX, targetY, miss);
+}
+
+// هدف الطلقة في التدريب: الدمية إن كان الإصبع نحو العمق (forward) أو انحرف اتجاه السبابة
+// عن الخط إلى الدمية 25° أو أقل. وإلا تطير الطلقة على امتداد الاتجاه خارج الشاشة وتخطئ.
+const AIM_TOLERANCE_DEG = 25;
+function trainingTarget(aim, ox, oy, targetX, targetY) {
+  if (!aim || aim.forward) return { x: targetX, y: targetY, miss: false };
+  const vx = targetX - ox, vy = targetY - oy;
+  const len = Math.hypot(vx, vy);
+  const cos = len > 0 ? (aim.dx * vx + aim.dy * vy) / len : 1;
+  const angle = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+  if (angle <= AIM_TOLERANCE_DEG) return { x: targetX, y: targetY, miss: false };
+  const dist = Math.hypot(width, height) * 1.5;
+  return { x: ox + aim.dx * dist, y: oy + aim.dy * dist, miss: true };
 }
 
 // أحداث وحدة القدرات: التفعيل، الإلغاء، الإطلاق، والدرع.
-function handleAbilityEvents(events, t, origin) {
+function handleAbilityEvents(events, t, aim) {
   if (!events || events.length === 0 || isRoundOver()) return;
   for (const ev of events) {
     if (ev.type === 'arm') {
@@ -99,9 +113,15 @@ function handleAbilityEvents(events, t, origin) {
     } else if (ev.type === 'shield-off') {
       setShield(currentPlayer(), false, t);
     } else if (ev.type === 'cast') {
-      const ox = origin ? origin.x : (state.handDetected ? state.aimPoint.x : width * 0.5);
-      const oy = origin ? origin.y : (state.handDetected ? state.aimPoint.y : height * 0.8);
-      castSpell(ev.spell, ox, oy, state.target.x * width, state.target.y * height);
+      if (inDuel()) {
+        castSpell(ev.spell);
+      } else {
+        const a = aim || currentAim;
+        const ox = a ? a.x : (state.handDetected ? state.aimPoint.x : width * 0.5);
+        const oy = a ? a.y : (state.handDetected ? state.aimPoint.y : height * 0.8);
+        const shot = trainingTarget(a, ox, oy, state.target.x * width, state.target.y * height);
+        castSpell(ev.spell, ox, oy, shot.x, shot.y, shot.miss);
+      }
     }
   }
 }
@@ -113,7 +133,7 @@ function updateTracking(now) {
   try {
     const result = getHandLandmarker().detectForVideo(videoEl, now);
     if (result && result.landmarks && result.landmarks.length > 0) {
-      const out = trackHand(result.landmarks[0], now, {
+      const out = trackHand(result.landmarks[0], result.worldLandmarks && result.worldLandmarks[0], now, {
         videoWidth: videoEl.videoWidth,
         videoHeight: videoEl.videoHeight,
         viewWidth: width,
@@ -124,12 +144,14 @@ function updateTracking(now) {
       state.handDetected = true;
       state.aimPoint = out.points[8];
       state.palmCenter = out.points[9];
+      currentAim = out.aim;
       state.gesture = out.gesture;
-      handleAbilityEvents(out.events, now, out.points[8]);
+      handleAbilityEvents(out.events, now, out.aim);
     } else {
-      processHand(null, now);
+      processHand(null, null, now);
       state.handDetected = false;
       currentLandmarks = null;
+      currentAim = null;
       state.gesture = 'none';
     }
   } catch (e) {}
@@ -141,11 +163,11 @@ function buildFrame(tSec) {
   const enemyHp = duel ? duel.getEnemyHp() : combat.getDummy().hp;
   let hand = null;
   if (state.handDetected && currentLandmarks) {
-    hand = { points: currentLandmarks, gesture: state.gesture, charge: state.chargeLevel };
+    hand = { points: currentLandmarks, gesture: abilityController.spell || 'none', charge: state.chargeLevel };
   }
   let shield = null;
   if (player.shieldUp) {
-    const palmShield = state.handDetected && state.gesture === 'shield';
+    const palmShield = state.handDetected && state.gesture === 'palm';
     const sx = palmShield ? state.palmCenter.x : width * 0.5;
     const sy = palmShield ? state.palmCenter.y : height * 0.54;
     const sr = Math.min(width, height) * (palmShield ? 0.19 : 0.26);
@@ -250,7 +272,7 @@ hud.on('start-demo', () => {
   session.close();
   abilityController.reset();
   setStatus('وضع المحاكاة — اختر تعويذة واضغط على الشاشة', 'live');
-  hud.toast('اضغط أي تعويذة بالأسفل ثم المس الشاشة للإطلاق', 2600);
+  hud.toast('اضغط أي تعويذة بالأسفل، ثم وجّه السبابة نحو الهدف أو المس الشاشة للإطلاق', 2600);
 });
 
 hud.on('select-spell', (sp) => {

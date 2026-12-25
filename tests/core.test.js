@@ -17,9 +17,9 @@ function hand(up) {
   return pts;
 }
 
-test('الإشارات الخمس', () => {
-  const cases = [[[1,1,1,1], 'shield'], [[1,0,0,0], 'fire'], [[1,1,0,0], 'lightning'],
-                 [[1,0,0,1], 'ice'], [[0,0,0,0], 'arcane']];
+test('أسماء وضعيات اليد الست', () => {
+  const cases = [[[1,1,1,1], 'palm'], [[0,0,0,0], 'fist'], [[1,0,0,0], 'point'],
+                 [[1,1,0,0], 'victory'], [[1,1,1,0], 'three'], [[1,0,0,1], 'horns']];
   for (const [up, name] of cases) assert.equal(readHand(hand(up)).gesture, name);
 });
 

@@ -1,102 +1,103 @@
-// الإيماءة تفعّل القدرة ولا تتحكم فيها باستمرار. دوال نقية: الوقت بالمللي ثانية.
-// المدخل gesture هو ناتج createStabilizer (أسماء readHand)، لا الإطار الخام.
+// وضعية اليد أمر، لا تحكم مستمر. دوال نقية: الوقت بالمللي ثانية.
+// المدخل gesture هو ناتج createStabilizer على readHand.
+//   victory / horns / three  تفعّل قدرة وتبقى
+//   fist    تلغي القدرة      palm  ترفع الدرع أو تنزله      point  تطلق
 
-// المفتاح = وضعية اليد كما يسميها readHand، القيمة = القدرة التي تفعّلها
 export const DEFAULT_MAP = {
-  fire: 'fire',        // مسدس  ← نار
-  ice: 'lightning',    // روك   ← كهرباء
-  lightning: 'ice',    // نصر   ← جليد
-  arcane: 'arcane',    // قبضة  ← طاقة
+  horns: 'lightning',   // روك
+  victory: 'ice',       // نصر
+  three: 'fire',        // ثلاثة أصابع
 };
-const PALM = 'shield'; // الكف المفتوحة
+// arcane لا إيماءة لها حالياً، وتُختار بالزر.
 
 export function createAbilityController({
-  map = DEFAULT_MAP, armMs = 250, switchMs = 500, palmMs = 350, castGuardMs = 300,
+  map = DEFAULT_MAP,
+  armMs = 250, switchMs = 500,
+  cancelMs = 600,      // طويلة لأن اليد المسترخية تشبه القبضة
+  palmMs = 300, releaseMs = 400,
+  pointMs = 100, repeatMs = 900, castGuardMs = 300,
 } = {}) {
-  let spell = null, shield = false, armedAt = -Infinity;
-  let pose = 'none', since = 0, used = false;
+  let spell, shield, armedAt, pose, since, used;
+  let palmSeen, palmSince, palmUsed, pointSeen, shotAt, fresh;
+
+  function reset() {
+    spell = null; shield = false; armedAt = -Infinity;
+    pose = 'none'; since = 0; used = false;
+    palmSeen = -Infinity; palmSince = 0; palmUsed = false;
+    pointSeen = -Infinity; shotAt = -Infinity; fresh = false;
+  }
+  reset();
+
+  function lower(events) {
+    if (shield) { shield = false; events.push({ type: 'shield-off' }); }
+  }
+
+  function arm(next, t, events) {
+    lower(events);
+    spell = next;
+    armedAt = t;
+    events.push({ type: 'arm', spell });
+  }
 
   return {
     get spell() { return spell; },
     get shield() { return shield; },
 
     // يعيد قائمة أحداث: arm | cancel | cast | shield-on | shield-off
-    update({ gesture, flick = false, t }) {
+    update({ gesture, t }) {
       const events = [];
       if (gesture !== pose) { pose = gesture; since = t; used = false; }
       const held = t - since;
 
-      if (!used && pose === PALM && held >= palmMs) {
-        used = true;               // كل رفعة كف تنفذ أمراً واحداً
-        if (spell) { spell = null; events.push({ type: 'cancel' }); }
-        else { shield = !shield; events.push({ type: shield ? 'shield-on' : 'shield-off' }); }
-      } else if (!used && Object.hasOwn(map, pose)) {
-        const next = map[pose];
-        // الاستبدال أبطأ من التفعيل، لأن اليد حرة وقد تمر بوضعيات عابرة
-        if (next !== spell && held >= (spell ? switchMs : armMs)) {
+      if (pose === 'palm') {
+        // رفعة جديدة فقط بعد غياب الكف releaseMs، كي لا يقلب انقطاعُ التتبع الدرعَ
+        if (t - palmSeen > releaseMs) { palmSince = t; palmUsed = false; }
+        palmSeen = t;
+        if (!palmUsed && t - palmSince >= palmMs) {
+          palmUsed = true;
+          shield = !shield;
+          events.push({ type: shield ? 'shield-on' : 'shield-off' });
+        }
+      } else if (pose === 'fist') {
+        if (!used && spell && held >= cancelMs) {
           used = true;
-          if (shield) { shield = false; events.push({ type: 'shield-off' }); }
-          spell = next;
-          armedAt = t;
-          events.push({ type: 'arm', spell });
+          spell = null;
+          events.push({ type: 'cancel' });
+        }
+      } else if (Object.hasOwn(map, pose)) {
+        if (!used && map[pose] !== spell && held >= (spell ? switchMs : armMs)) {
+          used = true;
+          arm(map[pose], t, events);
+        }
+      } else if (pose === 'point') {
+        if (since === t) fresh = t - pointSeen > 250;   // ومضة قصيرة ليست إشارة جديدة
+        pointSeen = t;
+        if (spell && held >= pointMs && t - armedAt >= castGuardMs &&
+            (fresh || t - shotAt >= repeatMs)) {
+          fresh = false;
+          shotAt = t;
+          lower(events);
+          events.push({ type: 'cast', spell });
         }
       }
-
-      // الإطلاق مستقل عن وضعية اليد. الكف مستثناة كي لا يصير رفعها للإلغاء طلقة
-      if (flick && spell && pose !== PALM && t - armedAt >= castGuardMs) {
-        events.push({ type: 'cast', spell });
-      }
       return events;
     },
 
-    // اختيار من زر التعويذة: يلغي الدرع ويسلّح القدرة فوراً بلا انتظار إشارة
+    // أزرار الشاشة
     select(next, t) {
-      if (!next) return [];
       const events = [];
-      if (shield) { shield = false; events.push({ type: 'shield-off' }); }
-      if (next !== spell) {
-        spell = next;
-        events.push({ type: 'arm', spell: next });
-      }
-      armedAt = t;
-      used = true;               // وضعية اليد الحالية لا تعيد التفعيل فوق اختيار الزر
-      return events;
-    },
-
-    // زر الدرع: يبدّل الدرع، ويلغي القدرة المسلّحة عند رفعه
-    toggleShield() {
-      const events = [];
+      if (!next) return events;
       used = true;
-      if (shield) {
-        shield = false;
-        events.push({ type: 'shield-off' });
-      } else {
-        if (spell) { spell = null; events.push({ type: 'cancel' }); }
-        shield = true;
-        events.push({ type: 'shield-on' });
-      }
+      if (next !== spell) arm(next, t, events);
+      else lower(events);
       return events;
     },
-
-    dropShield() { shield = false; },   // حين تنفد طاقة الدرع في rules.js
-    reset() { spell = null; shield = false; pose = 'none'; used = false; armedAt = -Infinity; },
-  };
-}
-
-// حركة رفع سريعة لليد، مقاسة بحجم الكف كي لا تتأثر ببعد اليد
-export function createFlickDetector({ palmsPerSec = 5, windowMs = 120, cooldownMs = 350 } = {}) {
-  let trail = [], last = -Infinity;
-  return {
-    reset() { trail = []; },
-    update({ palmY, palmSize, t }) {
-      trail.push({ t, y: palmY });
-      while (t - trail[0].t > windowMs) trail.shift();
-      const dt = (t - trail[0].t) / 1000;
-      if (dt < 0.06 || t - last < cooldownMs) return false;
-      if ((trail[0].y - palmY) / palmSize / dt <= palmsPerSec) return false;
-      last = t;
-      trail = [];
-      return true;
+    toggleShield() {
+      shield = !shield;
+      return [{ type: shield ? 'shield-on' : 'shield-off' }];
     },
+
+    dropShield() { shield = false; },
+    reset,
   };
 }

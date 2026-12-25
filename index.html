@@ -41,11 +41,18 @@
           <span id="trackStatus">في انتظار البدء</span>
         </span>
         <span class="status-chip" id="gesturePill">
-          <span id="gestureText">الإشارة: —</span>
+          <span id="gestureText">الوضعية: —</span>
         </span>
         <span class="status-chip" id="connPill">
           <span id="connText">غير متصل</span>
         </span>
+      </div>
+
+      <div class="armed-badge hidden" id="armedBadge" role="status" aria-live="polite">
+        <span class="armed-icon" id="armedIcon" aria-hidden="true"></span>
+        <span class="armed-name" id="armedName"></span>
+        <span class="armed-sep" aria-hidden="true">•</span>
+        <span class="armed-cancel" id="armedCancel">اقبض يدك للإلغاء</span>
       </div>
     </header>
 
@@ -151,7 +158,8 @@
           </span>
         </button>
 
-        <button class="spell-chip arcane" data-spell="arcane" type="button" aria-label="موجة الطاقة — كلفة 45">
+        <button class="spell-chip arcane" data-spell="arcane" type="button" aria-label="موجة الطاقة — كلفة 45 — بالزر فقط">
+          <span class="btn-only-tag">بالزر فقط</span>
           <svg class="sp-svg" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
             <circle cx="12" cy="12" r="4.2" fill="currentColor"/>
             <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="3.2 2.6"/>
@@ -192,11 +200,11 @@
       </div>
     </footer>
 
-    <!-- شاشة تدريب أول مرة (5 خطوات تنتظر view.gesture) -->
-    <section class="tutorial-overlay hidden" id="tutorialOverlay" role="dialog" aria-label="تدريب الإشارات">
+    <!-- شاشة تدريب أول مرة (6 خطوات تنتظر وضعية اليد من view.gesture) -->
+    <section class="tutorial-overlay hidden" id="tutorialOverlay" role="dialog" aria-label="تدريب وضعيات اليد">
       <div class="tutorial-card">
         <div class="tutorial-head">
-          <span class="tutorial-step-label" id="tutorialStepLabel">الخطوة 1 من 5</span>
+          <span class="tutorial-step-label" id="tutorialStepLabel">الخطوة 1 من 6</span>
           <button class="skip-btn" id="tutorialSkipBtn" type="button">تخطٍّ</button>
         </div>
         <div class="tutorial-dots" id="tutorialDots" aria-hidden="true">
@@ -205,13 +213,14 @@
           <span class="t-dot"></span>
           <span class="t-dot"></span>
           <span class="t-dot"></span>
+          <span class="t-dot"></span>
         </div>
         <div class="tutorial-body">
           <div class="tutorial-icon" id="tutorialIcon"></div>
           <div class="tutorial-copy">
-            <h2 id="tutorialTitle">شكّل إشارة «كرة النار»</h2>
-            <p id="tutorialHint">وجّه السبابة للأمام كما في الأيقونة</p>
-            <div class="tutorial-state" id="tutorialState">بانتظار تنفيذ الإشارة…</div>
+            <h2 id="tutorialTitle">فعّل الكهرباء</h2>
+            <p id="tutorialHint">ارفع السبابة والخنصر واجمع بقية الأصابع</p>
+            <div class="tutorial-state" id="tutorialState">بانتظار تنفيذ وضعية اليد…</div>
           </div>
         </div>
       </div>

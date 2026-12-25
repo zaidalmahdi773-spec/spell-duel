@@ -1,6 +1,7 @@
-// تصنيف إشارة اليد. المدخل: 21 نقطة بالبكسل (بعد createCoverMapper)،
-// وليس بإحداثيات 0..1، لأن نسبة أبعاد الفيديو تشوّه المسافات.
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+// readHand تعيد اسم "وضعية اليد" لا اسم التعويذة.
+// مرّر لها worldLandmarks من MediaPipe (ثلاثية الأبعاد) كي تُقرأ السبابة
+// حتى حين تشير نحو عمق الشاشة. aimFromPoints تأخذ نقاط الشاشة بالبكسل.
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 
 function extended(pts, mcp, pip, tip) {
   const wrist = pts[0];
@@ -8,21 +9,30 @@ function extended(pts, mcp, pip, tip) {
          dist(pts[tip], wrist) > dist(pts[mcp], wrist) * 1.32;
 }
 
+// [سبابة, وسطى, بنصر, خنصر] — الإبهام مُهمَل عمداً لأنه أقل الأصابع ثباتاً
+const POSES = {
+  '1111': 'palm',    // درع
+  '0000': 'fist',    // إلغاء
+  '1000': 'point',   // إطلاق
+  '1100': 'victory',
+  '1110': 'three',
+  '1001': 'horns',
+};
+
 export function readHand(pts) {
-  const palmSize = dist(pts[0], pts[9]) || 1;
-  const i = extended(pts, 5, 6, 8);
-  const m = extended(pts, 9, 10, 12);
-  const r = extended(pts, 13, 14, 16);
-  const p = extended(pts, 17, 18, 20);
+  const key = [[5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]]
+    .map(([a, b, c]) => (extended(pts, a, b, c) ? 1 : 0)).join('');
+  return { gesture: POSES[key] || 'none' };
+}
 
-  let gesture = 'none';
-  if (i && m && r && p) gesture = 'shield';
-  else if (i && !m && !r && !p) gesture = 'fire';
-  else if (i && m && !r && !p) gesture = 'lightning';
-  else if (i && !m && !r && p) gesture = 'ice';
-  else if (!i && !m && !r && !p) gesture = 'arcane';
-
-  return { gesture, palmSize, thumbRatio: dist(pts[4], pts[5]) / palmSize };
+// اتجاه السبابة على الشاشة. forward = الإصبع نحو العمق، فالهدف هو الأمام.
+export function aimFromPoints(pts, forwardRatio = 0.45) {
+  const base = pts[5], tip = pts[8];
+  const palm = Math.hypot(pts[9].x - pts[0].x, pts[9].y - pts[0].y) || 1;
+  const dx = tip.x - base.x, dy = tip.y - base.y;
+  const len = Math.hypot(dx, dy);
+  if (len / palm < forwardRatio) return { x: tip.x, y: tip.y, dx: 0, dy: 0, forward: true };
+  return { x: tip.x, y: tip.y, dx: dx / len, dy: dy / len, forward: false };
 }
 
 // لا تتغير الإشارة إلا إذا ثبتت الجديدة مدة holdMs (مستقل عن عدد الإطارات).

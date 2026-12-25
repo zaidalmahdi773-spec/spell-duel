@@ -2,14 +2,76 @@
 import { SPELLS } from '../game/spells.js';
 import { MAX_HP } from '../game/rules.js';
 
-const TUTORIAL_STORAGE_KEY = 'spell-duel-tutorial-done';
+const TUTORIAL_STORAGE_KEY = 'spell-duel-tutorial-v2-done';
 
+// أيقونات التعاويذ لشارة القدرة المفعّلة
 const SPELL_SVGS = {
-  fire: '<svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" style="color:#ff6a1a"><path d="M12.5 2.5c.8 3.2-.5 5.1-2.2 6.8C8.6 11 8 12.6 8 14.3a4.5 4.5 0 0 0 9 0c0-2.7-1.6-5-3-6.6 1.8.8 4.5 3.1 4.5 7A6.5 6.5 0 0 1 5.5 14.7c0-3.4 1.8-6.4 4.3-8.6 1-.9 2-2.1 2.7-3.6Z" fill="currentColor"/><path d="M12.2 12.2c.6 1.2 1.6 2 1.6 3.3a1.9 1.9 0 0 1-3.8 0c0-1.4 1.1-2.2 2.2-3.3Z" fill="#fff7ed" opacity="0.85"/></svg>',
-  lightning: '<svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" style="color:#fde047"><path d="M13.6 2L4.8 13.2h6.1l-1 8.8L19.2 10.6h-6.1l.5-8.6Z" fill="currentColor" stroke="#fffbeb" stroke-width="0.6" stroke-linejoin="round"/></svg>',
-  ice: '<svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" style="color:#67e8f9"><path d="M12 2.5l3 5.5-3 13.5L9 8l3-5.5Z" fill="currentColor"/><path d="M12 2.5v19M5.5 9.5l13 5M18.5 9.5l-13 5" fill="none" stroke="#ecfeff" stroke-width="1.4" stroke-linecap="round"/></svg>',
-  arcane: '<svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" style="color:#c084fc"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="3.2 2.6"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22" stroke="#f5d0fe" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  shield: '<svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" style="color:#38bdf8"><path d="M12 3l7 3v5.4c0 4.6-3 8.1-7 9.6-4-1.5-7-5-7-9.6V6l7-3Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 6.8v10.2" stroke="#e0f2fe" stroke-width="1.4" stroke-linecap="round" opacity="0.85"/></svg>'
+  fire: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="color:#ff6a1a"><path d="M12.5 2.5c.8 3.2-.5 5.1-2.2 6.8C8.6 11 8 12.6 8 14.3a4.5 4.5 0 0 0 9 0c0-2.7-1.6-5-3-6.6 1.8.8 4.5 3.1 4.5 7A6.5 6.5 0 0 1 5.5 14.7c0-3.4 1.8-6.4 4.3-8.6 1-.9 2-2.1 2.7-3.6Z" fill="currentColor"/></svg>',
+  lightning: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="color:#fde047"><path d="M13.6 2L4.8 13.2h6.1l-1 8.8L19.2 10.6h-6.1l.5-8.6Z" fill="currentColor"/></svg>',
+  ice: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="color:#67e8f9"><path d="M12 2.5l3 5.5-3 13.5L9 8l3-5.5Z" fill="currentColor"/><path d="M5.5 9.5l13 5M18.5 9.5l-13 5" fill="none" stroke="#ecfeff" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  arcane: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="color:#c084fc"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="3.2 2.6"/></svg>'
+};
+
+// أيقونات SVG لليد لكل وضعية من وضعيات readHand
+const HAND_POSE_SVGS = {
+  horns: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" style="color:#fde047">'
+    + '<rect x="13" y="8" width="5.5" height="18" rx="2.75" fill="currentColor"/>'
+    + '<rect x="30" y="11" width="5" height="15" rx="2.5" fill="currentColor"/>'
+    + '<rect x="19" y="21" width="5.3" height="8" rx="2.6" fill="currentColor" opacity="0.45"/>'
+    + '<rect x="24.5" y="21.5" width="5.2" height="7.5" rx="2.6" fill="currentColor" opacity="0.45"/>'
+    + '<path d="M12.5 24c0-2 1.8-3 3.8-3H32c2.2 0 3.5 1.4 3.5 3.6v6.8C35.5 37.8 30.8 42 24 42s-11.5-4.2-11.5-10.6V24Z" fill="currentColor" fill-opacity="0.9"/>'
+    + '<rect x="16" y="24" width="12.5" height="5" rx="2.5" fill="#0f172a" fill-opacity="0.45"/>'
+    + '</svg>',
+  point: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" style="color:#fb923c">'
+    + '<rect x="14.5" y="6" width="5.8" height="20" rx="2.9" fill="currentColor"/>'
+    + '<rect x="21" y="20" width="4.9" height="8.5" rx="2.4" fill="currentColor" opacity="0.45"/>'
+    + '<rect x="26.2" y="20.5" width="4.8" height="8" rx="2.4" fill="currentColor" opacity="0.45"/>'
+    + '<rect x="31.2" y="22" width="4.4" height="7" rx="2.2" fill="currentColor" opacity="0.45"/>'
+    + '<path d="M13 24.5c0-2 1.6-3.2 3.8-3.2h15.6c2.1 0 3.6 1.5 3.6 3.7v6.6C36 37.8 31.2 42 24.5 42S13 37.8 13 31.6v-7.1Z" fill="currentColor" fill-opacity="0.92"/>'
+    + '<rect x="17.5" y="24.5" width="12" height="5" rx="2.5" fill="#0f172a" fill-opacity="0.42"/>'
+    + '</svg>',
+  fist: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" style="color:#f87171">'
+    + '<rect x="12.5" y="16" width="5.6" height="10" rx="2.8" fill="currentColor"/>'
+    + '<rect x="18.6" y="14.5" width="5.8" height="11.5" rx="2.9" fill="currentColor"/>'
+    + '<rect x="24.9" y="15" width="5.8" height="11" rx="2.9" fill="currentColor"/>'
+    + '<rect x="31.1" y="17" width="5" height="9.5" rx="2.5" fill="currentColor"/>'
+    + '<path d="M12 24.5c0-2.1 1.7-3.5 3.8-3.5h16.8c2.2 0 3.9 1.6 3.9 3.8v6.2C36.5 37.5 31.5 42 24.2 42S12 37.5 12 31v-6.5Z" fill="currentColor" fill-opacity="0.92"/>'
+    + '<path d="M13 24.5c0-2 1.8-3.2 4-3.2h10.5c1.8 0 3.2 1.2 3.2 2.8s-1.4 2.8-3.2 2.8H17c-2.2 0-4-1-4-2.4Z" fill="#0f172a" fill-opacity="0.45"/>'
+    + '</svg>',
+  victory: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" style="color:#67e8f9">'
+    + '<rect x="15" y="6.5" width="5.4" height="19.5" rx="2.7" transform="rotate(-12 17.7 16.2)" fill="currentColor"/>'
+    + '<rect x="23" y="6.2" width="5.4" height="20" rx="2.7" transform="rotate(11 25.7 16.2)" fill="currentColor"/>'
+    + '<rect x="29" y="21.5" width="4.8" height="8" rx="2.4" fill="currentColor" opacity="0.45"/>'
+    + '<rect x="33.5" y="23" width="4.4" height="7" rx="2.2" fill="currentColor" opacity="0.45"/>'
+    + '<path d="M13 24.5c0-2 1.8-3.2 4-3.2h15c2.2 0 4 1.5 4 3.7v6.4C36 37.6 31.2 42 24.5 42S13 37.6 13 31.4v-6.9Z" fill="currentColor" fill-opacity="0.92"/>'
+    + '<rect x="21" y="25" width="11" height="4.8" rx="2.4" fill="#0f172a" fill-opacity="0.42"/>'
+    + '</svg>',
+  three: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" style="color:#ff6a1a">'
+    + '<rect x="13" y="8.5" width="5.2" height="18" rx="2.6" transform="rotate(-8 15.6 17.5)" fill="currentColor"/>'
+    + '<rect x="20.4" y="6" width="5.4" height="20.5" rx="2.7" fill="currentColor"/>'
+    + '<rect x="27.8" y="8.5" width="5.2" height="18" rx="2.6" transform="rotate(8 30.4 17.5)" fill="currentColor"/>'
+    + '<rect x="33.4" y="22" width="4.5" height="7.5" rx="2.25" fill="currentColor" opacity="0.45"/>'
+    + '<path d="M12.5 24.5c0-2 1.7-3.2 3.8-3.2h15.5c2.2 0 4 1.5 4 3.7v6.4C35.8 37.6 31 42 24.2 42S12.5 37.6 12.5 31.4v-6.9Z" fill="currentColor" fill-opacity="0.92"/>'
+    + '<rect x="24.5" y="25.2" width="9" height="4.6" rx="2.3" fill="#0f172a" fill-opacity="0.42"/>'
+    + '</svg>',
+  palm: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" style="color:#38bdf8">'
+    + '<rect x="7.5" y="19" width="5.2" height="13" rx="2.6" transform="rotate(-32 10.1 25.5)" fill="currentColor"/>'
+    + '<rect x="14" y="8.5" width="5.2" height="17" rx="2.6" fill="currentColor"/>'
+    + '<rect x="20.4" y="5.5" width="5.3" height="19.5" rx="2.65" fill="currentColor"/>'
+    + '<rect x="26.9" y="7.5" width="5.2" height="17.8" rx="2.6" fill="currentColor"/>'
+    + '<rect x="33.2" y="12" width="4.8" height="14.5" rx="2.4" fill="currentColor"/>'
+    + '<path d="M13 24.5c0-1.8 1.5-3 3.4-3h16.8c2.1 0 3.8 1.5 3.8 3.6v6.5C37 37.8 31.8 42 24.8 42S13 37.8 13 31.6v-7.1Z" fill="currentColor" fill-opacity="0.92"/>'
+    + '</svg>'
+};
+
+const POSE_LABELS = {
+  palm: 'كف مفتوحة',
+  fist: 'قبضة',
+  point: 'سبابة',
+  victory: 'نصر',
+  three: 'ثلاثة أصابع',
+  horns: 'قرون',
+  none: '—'
 };
 
 const END_SVGS = {
@@ -21,11 +83,12 @@ const MUTE_SVG_ON = '<path d="M4 9h4l5-4v14l-5-4H4V9Z" fill="none" stroke="curre
 const MUTE_SVG_OFF = '<path d="M4 9h4l5-4v14l-5-4H4V9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>';
 
 const TUTORIAL_STEPS = [
-  { id: 'fire', title: 'شكّل إشارة «كرة النار»', hint: 'أشر بالسبابة واجمع بقية الأصابع (كلفة 25)' },
-  { id: 'lightning', title: 'شكّل إشارة «صاعقة البرق»', hint: 'ارفع السبابة والوسطى معاً (كلفة 25)' },
-  { id: 'ice', title: 'شكّل إشارة «رمح الجليد»', hint: 'ارفع السبابة والخنصر فقط (كلفة 20)' },
-  { id: 'arcane', title: 'شكّل إشارة «موجة الطاقة»', hint: 'أغلق قبضة يدك بالكامل (كلفة 45)' },
-  { id: 'shield', title: 'شكّل إشارة «الدرع السحري»', hint: 'افتح كفك بالكامل لصد الضربات' }
+  { id: 'horns', title: 'فعّل الكهرباء', hint: 'ارفع السبابة والخنصر واجمع بقية الأصابع' },
+  { id: 'point', title: 'أطلق', hint: 'مدّ السبابة فقط ووجّهها نحو الهدف' },
+  { id: 'fist', title: 'ألغِ', hint: 'اقبض يدك بالكامل لإلغاء القدرة المفعّلة' },
+  { id: 'victory', title: 'فعّل الجليد', hint: 'ارفع السبابة والوسطى معاً' },
+  { id: 'three', title: 'فعّل النار', hint: 'ارفع السبابة والوسطى والبنصر' },
+  { id: 'palm', title: 'ارفع الدرع', hint: 'افتح كفّك بالكامل لرفع الدرع أو خفضه' }
 ];
 
 const FIRE_LABELS = {
@@ -89,6 +152,10 @@ export function createHud(root) {
   const gestureText = $('gestureText');
   const connPill = $('connPill');
   const connText = $('connText');
+
+  const armedBadge = $('armedBadge');
+  const armedIcon = $('armedIcon');
+  const armedName = $('armedName');
 
   const fireBtn = $('fireBtn');
   const fireBtnText = $('fireBtnText');
@@ -203,10 +270,10 @@ export function createHud(root) {
     const step = TUTORIAL_STEPS[tutorialIndex];
     if (!step) return;
     setText(tutorialStepLabel, 'tutStepLabel', `الخطوة ${tutorialIndex + 1} من ${TUTORIAL_STEPS.length}`);
-    setHtml(tutorialIcon, 'tutIcon', SPELL_SVGS[step.id]);
+    setHtml(tutorialIcon, 'tutIcon', HAND_POSE_SVGS[step.id]);
     setText(tutorialTitle, 'tutTitle', step.title);
     setText(tutorialHint, 'tutHint', step.hint);
-    setText(tutorialState, 'tutState', 'بانتظار تنفيذ الإشارة…');
+    setText(tutorialState, 'tutState', 'بانتظار تنفيذ وضعية اليد…');
     tutorialCard.classList.remove('matched');
     for (let i = 0; i < tutorialDots.length; i++) {
       const cls = i < tutorialIndex ? 't-dot done' : (i === tutorialIndex ? 't-dot active' : 't-dot');
@@ -232,20 +299,20 @@ export function createHud(root) {
     if (saveCompleted) markTutorialDone();
   }
 
-  function updateTutorial(gesture) {
+  function updateTutorial(pose) {
     if (!tutorialActive || tutorialAdvancing) return;
     const step = TUTORIAL_STEPS[tutorialIndex];
     if (!step) return;
-    if (gesture === step.id) {
+    if (pose === step.id) {
       tutorialAdvancing = true;
       tutorialCard.classList.add('matched');
-      setText(tutorialState, 'tutState', 'أحسنت! تم التعرّف على الإشارة');
+      setText(tutorialState, 'tutState', 'أحسنت! تم التعرّف على الوضعية');
       tutorialTimer = setTimeout(() => {
         tutorialIndex += 1;
         tutorialAdvancing = false;
         if (tutorialIndex >= TUTORIAL_STEPS.length) {
           stopTutorial(true);
-          toast('ممتاز! أكملت تدريب الإشارات الخمس', 2400);
+          toast('ممتاز! أكملت تدريب وضعيات اليد الست', 2400);
         } else {
           renderTutorialStep();
         }
@@ -310,14 +377,26 @@ export function createHud(root) {
     const duelActive = inDuelMode || conn.state === 'connected' || conn.state === 'waiting';
     setClass(incomingBtn, 'incomingBtn', duelActive ? 'action-btn incoming hidden' : 'action-btn incoming');
 
-    const active = view.manualShield ? 'shield' : (view.gesture || 'none');
-    setClass(gesturePill, 'gesturePill', 'status-chip' + (active !== 'none' ? ` ${active}` : ''));
-    const gestureLabel = active !== 'none' && SPELLS[active]
-      ? `الإشارة: ${SPELLS[active].name}`
-      : 'الإشارة: —';
-    setText(gestureText, 'gestureText', gestureLabel);
+    // عرض وضعية اليد فقط دون أي ربط باسم تعويذة
+    const pose = view.gesture && Object.hasOwn(POSE_LABELS, view.gesture) ? view.gesture : 'none';
+    setClass(gesturePill, 'gesturePill', 'status-chip');
+    setText(gestureText, 'gestureText', `الوضعية: ${POSE_LABELS[pose]}`);
 
-    const current = (view.gesture === 'shield' || view.manualShield) ? 'shield' : view.selectedSpell;
+    // القدرة المفعّلة تأتي من view.selectedSpell فقط (أو null)
+    const armedSpell = view.selectedSpell && SPELLS[view.selectedSpell] && view.selectedSpell !== 'shield'
+      ? view.selectedSpell
+      : null;
+    const shieldUp = Boolean(view.manualShield);
+
+    // شارة القدرة المفعّلة + نص "اقبض يدك للإلغاء"
+    if (armedSpell) {
+      setClass(armedBadge, 'armedBadge', `armed-badge ${armedSpell}`);
+      setHtml(armedIcon, 'armedIcon', SPELL_SVGS[armedSpell]);
+      setText(armedName, 'armedName', SPELLS[armedSpell].name);
+    } else {
+      setClass(armedBadge, 'armedBadge', 'armed-badge hidden');
+    }
+
     for (const chip of spellChips) {
       const sp = chip.dataset.spell;
       const cost = SPELLS[sp]?.cost ?? 0;
@@ -327,24 +406,27 @@ export function createHud(root) {
         setClass(
           chip,
           'chip:' + sp,
-          'spell-chip shield-btn' + (sp === current ? ' active' : '') + (lowEnergy ? ' low-energy' : '')
+          'spell-chip shield-btn' + (shieldUp ? ' active' : '') + (lowEnergy ? ' low-energy' : '')
         );
       } else {
         setClass(
           chip,
           'chip:' + sp,
-          'spell-chip ' + sp + (sp === current ? ' active' : '') + (insufficient ? ' insufficient' : '')
+          'spell-chip ' + sp + (sp === armedSpell ? ' active' : '') + (insufficient ? ' insufficient' : '')
         );
       }
     }
 
-    setText(fireBtnText, 'fireBtnText', FIRE_LABELS[current] || FIRE_LABELS.fire);
+    const fireLabel = shieldUp && !armedSpell
+      ? FIRE_LABELS.shield
+      : (armedSpell ? FIRE_LABELS[armedSpell] : 'اختر تعويذة');
+    setText(fireBtnText, 'fireBtnText', fireLabel);
     setText(muteBtnLabel, 'muteBtnLabel', view.muted ? 'الصوت: مكتوم' : 'الصوت: مفعّل');
     setHtml(muteIcon, 'muteIcon', view.muted ? MUTE_SVG_OFF : MUTE_SVG_ON);
     setText(skelBtnLabel, 'skelBtnLabel', view.showSkeleton ? 'الهيكل: ظاهر' : 'الهيكل: مخفي');
     setClass(skelBtn, 'skelBtn', 'menu-btn' + (view.showSkeleton ? ' active' : ''));
 
-    updateTutorial(view.gesture || 'none');
+    updateTutorial(pose);
     updateEndScreen(view.playerHp, view.enemyHp);
   }
 

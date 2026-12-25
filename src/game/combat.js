@@ -15,7 +15,8 @@ export function createCombat({ state, emit, flash, shake, toast, playSFX, vibrat
     toast(won ? '🎉 فزت! اضغط "إعادة" لجولة جديدة' : '💥 خسرت! اضغط "إعادة" لجولة جديدة', 3000);
   }
 
-  function castSpell(spellId, originX, originY, targetX, targetY) {
+  // miss = true: الطلقة تخطئ الهدف. تستهلك الطاقة ولا تُحسم إصابتها ولا يصدر عنها impact.
+  function castSpell(spellId, originX, originY, targetX, targetY, miss = false) {
     if (over) { toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
     const { width, height } = getSize();
     const id = (spellId && spellId !== 'shield') ? spellId : 'fire';
@@ -37,7 +38,7 @@ export function createCombat({ state, emit, flash, shake, toast, playSFX, vibrat
     if (id === 'lightning') flash('bolt');
     state.projectiles.push({
       spellId: id, startX: ox, startY: oy, targetX: tx, targetY: ty,
-      startAt: t, travelMs: sp.travelMs, progress: 0
+      startAt: t, travelMs: sp.travelMs, progress: 0, miss: !!miss
     });
   }
 
@@ -79,6 +80,7 @@ export function createCombat({ state, emit, flash, shake, toast, playSFX, vibrat
       const p = state.projectiles[i];
       p.progress = Math.min(1, (t - p.startAt) / p.travelMs);
       if (p.progress < 1) continue;
+      if (p.miss) { state.projectiles.splice(i, 1); continue; }
       const res = resolveImpact(dummy, p.spellId, t);
       emit({ type: 'impact', spell: p.spellId, result: res.result, damage: res.damage, direction: 'out' });
       if (res.result === 'hit') {

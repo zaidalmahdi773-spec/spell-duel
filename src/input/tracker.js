@@ -1,10 +1,7 @@
 // تتبع اليد: تحميل MediaPipe، تنعيم النقاط، تحويلها لبكسلات الشاشة، وتشغيل قدرات اليد.
 import { createCoverMapper } from '../core/coords.js';
-import { readHand, createStabilizer } from '../core/gestures.js';
-import { createAbilityController, createFlickDetector } from '../core/ability-controller.js';
-
-// سرعة رفع اليد اللازمة للإطلاق (طول كف/ثانية). قيمة أولية لم تُجرّب على هاتف.
-export const flickPalmsPerSec = 5;
+import { readHand, aimFromPoints, createStabilizer } from '../core/gestures.js';
+import { createAbilityController } from '../core/ability-controller.js';
 
 const SMOOTH_ALPHA = 0.45;
 const STABLE_HOLD_MS = 140;
@@ -12,7 +9,6 @@ const STABLE_HOLD_MS = 140;
 let smoothedLandmarks = null;
 let handLandmarker = null;
 const stabilizer = createStabilizer(STABLE_HOLD_MS);
-const flickDetector = createFlickDetector({ palmsPerSec: flickPalmsPerSec });
 export const abilityController = createAbilityController();
 
 async function createLandmarker(HandLandmarker, filesetResolver, delegate) {
@@ -54,11 +50,10 @@ export function getHandLandmarker() {
   return handLandmarker;
 }
 
-// تصفير المثبّت وكاشف الرفع والتنعيم فقط. القدرة المسلّحة تبقى في abilityController.
+// تصفير المثبّت والتنعيم فقط. القدرة المسلّحة تبقى في abilityController.
 export function resetTracker() {
   smoothedLandmarks = null;
   stabilizer.reset();
-  flickDetector.reset();
 }
 
 export function smoothLandmarks(raw) {
@@ -74,24 +69,26 @@ export function smoothLandmarks(raw) {
   return smoothedLandmarks;
 }
 
-// منطق الإطار الواحد: نقاط اليد بالبكسل → إشارة مثبتة → أحداث القدرة.
+// منطق الإطار الواحد: نقاط اليد بالبكسل + النقاط ثلاثية الأبعاد → إشارة مثبتة → أحداث القدرة.
+// readHand تقرأ worldLandmarks كي تُعرف السبابة نحو العمق، وaimFromPoints تقرأ نقاط الشاشة.
 // points = null تعني اختفاء اليد، فتُصفَّر حالة المثبّت والتنعيم ولا تُستدعى controller.reset().
-export function processHand(points, t) {
+export function processHand(points, worldLandmarks, t) {
   if (!points) {
     resetTracker();
-    return { points: null, gesture: 'none', events: [], thumbRatio: 0, palmSize: 0, palmY: 0 };
+    return { points: null, gesture: 'none', events: [], aim: null };
   }
-  const { gesture: rawGesture, thumbRatio, palmSize } = readHand(points);
-  const gesture = stabilizer.update(rawGesture, t);
-  const flick = flickDetector.update({ palmY: points[9].y, palmSize, t });
-  const events = abilityController.update({ gesture, flick, t });
-  return { points, gesture, events, thumbRatio, palmSize, palmY: points[9].y };
+  const raw = readHand(worldLandmarks || points);
+  const gesture = stabilizer.update(raw.gesture, t);
+  const aim = aimFromPoints(points);
+  const events = abilityController.update({ gesture, t });
+  return { points, gesture, events, aim };
 }
 
-// إطار كامل من نقاط MediaPipe (0..1): تنعيم، ثم تحويل الـ21 نقطة إلى بكسلات الشاشة.
-export function trackHand(rawLandmarks, t, dims) {
+// إطار كامل من نقاط MediaPipe (0..1): تنعيم نقاط الشاشة ثم تحويلها إلى بكسلات،
+// وworldLandmarks تُمرَّر كما هي إلى readHand.
+export function trackHand(rawLandmarks, worldLandmarks, t, dims) {
   const map = createCoverMapper(dims);
   const smoothed = smoothLandmarks(rawLandmarks);
   const points = smoothed.map(map);
-  return processHand(points, t);
+  return processHand(points, worldLandmarks, t);
 }

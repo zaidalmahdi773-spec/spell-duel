@@ -19,9 +19,17 @@
 
 استثناء: المهمتان T1 وT2 (DeepSeek) تنشئان النسخة الأولى من الملفات كلها.
 
+### ملفات Gemini
+- الملفات الجديدة التي تملكها Gemini (في `src/render/` و`src/ui/`) تُنشأ في Google AI Studio، وDeepSeek يربطها بالمشروع (الاستيراد والمسارات والعقود).
+- تعديل أي ملف قائم من ملفات Gemini يتم في Antigravity.
+
 ## العقود بين الطرفين (لا تُغيَّر دون موافقة المهندس)
 معرّفات التعاويذ: `fire` `lightning` `ice` `arcane`، وإشارة الدرع `shield`.
-(النموذج الأولي يسميها gun / victory / horns / fist.)
+(النموذج الأولي يسمي التعاويذ gun / victory / horns / fist.)
+
+وضعيات اليد من `readHand` في `src/core/gestures.js` (أسماء وضعيات لا أسماء تعاويذ):
+`palm` (كف مفتوحة) `fist` (قبضة) `point` (سبابة ممدودة) `victory` (سبابة ووسطى) `three` (ثلاثة أصابع) `horns` (سبابة وخنصر) و`none`.
+في `frame.hand.gesture` تمرّر القدرة المسلّحة (`abilityController.spell || 'none'`)، أما `view.gesture` فيحمل اسم الوضعية.
 
 ```js
 // src/render/renderer.js

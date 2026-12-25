@@ -9,6 +9,7 @@ import { drawLightning } from './fx/lightning.js';
 import { drawIce } from './fx/ice.js';
 import { drawArcane } from './fx/arcane.js';
 import { drawShield } from './fx/shield.js';
+import { drawAura } from './fx/aura.js';
 import { drawImpact, spawnImpactBurst } from './fx/impacts.js';
 
 const SPELL_DRAW = { fire: drawFire, lightning: drawLightning, ice: drawIce, arcane: drawArcane };
@@ -157,14 +158,13 @@ export function createRenderer(canvas) {
       drawHandSkeleton(ctx, hand.points, hand.gesture);
     }
 
-    // تعويذة مشحونة على اليد
-    if (hand && hand.points && hand.gesture !== 'none' && hand.gesture !== 'shield' && SPELL_DRAW[hand.gesture]) {
-      const palm = hand.points[9];
-      const tip = hand.points[8];
-      const x = hand.gesture === 'arcane' ? palm.x : tip.x;
-      const y = hand.gesture === 'arcane' ? palm.y : tip.y;
-      const baseR = Math.min(width, height) * (hand.gesture === 'arcane' ? 0.075 : 0.05);
-      SPELL_DRAW[hand.gesture](ctx, { x, y, radius: baseR, time: tSec, phase: hand.charge, state: 'charge', pool });
+    // هالة القدرة المسلّحة حول الكف، أو أسفل وسط الشاشة إن اختفت اليد
+    if (frame.armed && frame.armed !== 'shield' && SPELL_DRAW[frame.armed]) {
+      const handPoint = hand && hand.points ? hand.points[9] : null;
+      const auraR = Math.min(width, height) * 0.08;
+      const x = handPoint ? handPoint.x : width * 0.5;
+      const y = handPoint ? handPoint.y : height - auraR - 18;
+      drawAura(ctx, { x, y, radius: auraR, time: tSec, spell: frame.armed, alpha: 1, pool });
     }
 
     drawShieldLayer(frame, tSec, dt);
