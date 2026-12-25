@@ -39,7 +39,8 @@ function advance(d, t) {
   if (dtMs <= 0) return;
 
   if (d.shieldUp) {
-    d.shieldEnergy = Math.max(0, d.shieldEnergy - SHIELD_DRAIN_PER_SEC * dtMs / 1000);
+    const drain = SHIELD_DRAIN_PER_SEC * (d.shieldDrainMul || 1);
+    d.shieldEnergy = Math.max(0, d.shieldEnergy - drain * dtMs / 1000);
     if (d.shieldEnergy <= 0) d.shieldUp = false;
   } else {
     d.shieldEnergy = Math.min(MAX_SHIELD, d.shieldEnergy + SHIELD_REGEN_PER_SEC * dtMs / 1000);
@@ -49,7 +50,7 @@ function advance(d, t) {
   let slowMs = 0;
   if (slowUntil > prev) slowMs = Math.max(0, Math.min(t, slowUntil) - prev);
   const normalMs = dtMs - slowMs;
-  const regen = MANA_REGEN_PER_SEC * ((normalMs + slowMs * ICE_SLOW_FACTOR) / 1000);
+  const regen = MANA_REGEN_PER_SEC * (d.manaRegenMul || 1) * ((normalMs + slowMs * ICE_SLOW_FACTOR) / 1000);
   d.mana = Math.min(MAX_MANA, d.mana + regen);
 }
 
