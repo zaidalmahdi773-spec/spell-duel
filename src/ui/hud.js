@@ -115,10 +115,30 @@ function markTutorialDone() {
   }
 }
 
+const WEAKNESS_MAP = {
+  fire: 'ice',
+  ice: 'lightning',
+  lightning: 'fire'
+};
+
+const ELEMENT_NAMES = {
+  fire: 'نار',
+  ice: 'جليد',
+  lightning: 'برق'
+};
+
+function formatDuration(ms) {
+  const totalSec = Math.max(0, Math.floor((ms || 0) / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export function createHud(root) {
   const $ = (id) => root.querySelector('#' + id);
 
   const startOverlay = $('startOverlay');
+  const startHuntBtn = $('startHuntBtn');
   const startCamBtn = $('startCamBtn');
   const startDemoBtn = $('startDemoBtn');
   const hostBtn = $('hostBtn');
@@ -136,9 +156,18 @@ export function createHud(root) {
   const muteIcon = $('muteIcon');
   const resetBtn = $('resetBtn');
 
+  const enemyHpWrap = $('enemyHpWrap');
   const enemyLabel = $('enemyLabel');
   const enemyHpText = $('enemyHpText');
   const enemyHpBar = $('enemyHpBar');
+  const bossBarWrap = $('bossBarWrap');
+  const bossName = $('bossName');
+  const bossWeakLabel = $('bossWeakLabel');
+  const bossWeakIcon = $('bossWeakIcon');
+  const bossHpText = $('bossHpText');
+  const bossHpBar = $('bossHpBar');
+  const wavePill = $('wavePill');
+  const waveText = $('waveText');
   const playerHpText = $('playerHpText');
   const playerHpBar = $('playerHpBar');
   const manaText = $('manaText');
@@ -182,8 +211,11 @@ export function createHud(root) {
   const endIcon = $('endIcon');
   const endTitle = $('endTitle');
   const endSubtitle = $('endSubtitle');
+  const endStats = $('endStats');
   const endPlayerHp = $('endPlayerHp');
   const endEnemyHp = $('endEnemyHp');
+  const endTimeBox = $('endTimeBox');
+  const endRoundTime = $('endRoundTime');
   const newRoundBtn = $('newRoundBtn');
 
   const handlers = {};
@@ -194,7 +226,10 @@ export function createHud(root) {
   let tutorialAdvancing = false;
   let tutorialTimer = null;
   let inDuelMode = false;
+  let inHuntMode = false;
   let gameStarted = false;
+  let huntStartedAt = null;
+  let huntEndedAt = null;
 
   function trigger(action, arg) {
     if (handlers[action]) handlers[action](arg);
@@ -320,24 +355,45 @@ export function createHud(root) {
     }
   }
 
-  function updateEndScreen(playerHp, enemyHp) {
-    const showEnd = gameStarted && (playerHp <= 0 || enemyHp <= 0);
+  function updateEndScreen(playerHp, enemyHp, view, huntActive) {
+    const hasExplicitResult = huntActive && (view.huntResult === 'win' || view.huntResult === 'loss' || typeof view.won === 'boolean');
+    const showEnd = gameStarted && (hasExplicitResult || playerHp <= 0 || enemyHp <= 0);
     if (!showEnd) {
+      huntEndedAt = null;
       setClass(endOverlay, 'endOverlay', 'overlay hidden');
       return;
     }
-    const won = enemyHp <= 0 && playerHp > 0;
+    if (huntActive && huntEndedAt === null) {
+      huntEndedAt = performance.now();
+    }
+    const won = hasExplicitResult
+      ? (view.huntResult === 'win' || view.won === true)
+      : (enemyHp <= 0 && playerHp > 0);
     setClass(endOverlay, 'endOverlay', 'overlay');
     setClass(endCard, 'endCard', won ? 'card end-card win' : 'card end-card loss');
     setHtml(endIcon, 'endIcon', won ? END_SVGS.win : END_SVGS.loss);
-    setText(endTitle, 'endTitle', won ? 'انتصرت!' : 'خسرت الجولة');
+    setText(endTitle, 'endTitle', won ? (huntActive ? 'انتصرت في المطاردة!' : 'انتصرت!') : (huntActive ? 'انتهت المطاردة' : 'خسرت الجولة'));
     setText(
       endSubtitle,
       'endSubtitle',
-      won ? 'تمكّنت من هزيمة الخصم في هذه الجولة.' : 'نفدت صحتك، استعد وحاول مرة أخرى.'
+      huntActive
+        ? (won ? 'قضيت على جميع الموجات وهزمت الزعيم!' : 'تغلّبت عليك الموجات، أعد المحاولة.')
+        : (won ? 'تمكّنت من هزيمة الخصم في هذه الجولة.' : 'نفدت صحتك، استعد وحاول مرة أخرى.')
     );
     setText(endPlayerHp, 'endPlayerHp', `${Math.max(0, Math.round(playerHp))}`);
     setText(endEnemyHp, 'endEnemyHp', `${Math.max(0, Math.round(enemyHp))}`);
+
+    if (huntActive) {
+      const elapsedMs = view.elapsedMs ?? view.durationMs ?? view.timeMs ?? (huntStartedAt !== null ? huntEndedAt - huntStartedAt : 0);
+      setClass(endStats, 'endStats', 'end-stats has-time');
+      setClass(endTimeBox, 'endTimeBox', 'stat-box');
+      setText(endRoundTime, 'endRoundTime', formatDuration(elapsedMs));
+      setText(newRoundBtn, 'newRoundBtn', 'حاول ثانية');
+    } else {
+      setClass(endStats, 'endStats', 'end-stats');
+      setClass(endTimeBox, 'endTimeBox', 'stat-box hidden');
+      setText(newRoundBtn, 'newRoundBtn', 'جولة جديدة');
+    }
   }
 
   function update(view) {
@@ -345,9 +401,43 @@ export function createHud(root) {
     const e = Math.max(0, Math.round(view.enemyHp));
     const pct = (v) => `${Math.max(0, Math.min(100, (v / MAX_HP) * 100))}%`;
 
-    setText(enemyLabel, 'enemyLabel', 'الخصم');
-    setText(enemyHpText, 'enemyHpText', `${e}`);
-    setStyle(enemyHpBar, 'enemyHpBar', 'width', pct(view.enemyHp));
+    const conn = view.connection || { state: 'offline', text: 'غير متصل' };
+    const duelActive = view.mode === 'duel' || inDuelMode || conn.state === 'connected' || conn.state === 'waiting';
+    const huntActive = view.mode === 'hunt' || inHuntMode || Boolean(view.wave) || Boolean(view.boss);
+    const trainingOnly = !duelActive && !huntActive;
+
+    // عداد الموجة (من view.wave)
+    if (view.wave) {
+      const cur = view.wave.current ?? view.wave.index ?? view.wave.number ?? view.wave.wave ?? 1;
+      const tot = view.wave.total ?? view.wave.max ?? view.wave.count ?? 4;
+      setClass(wavePill, 'wavePill', 'status-chip wave-chip');
+      setText(waveText, 'waveText', `الموجة ${cur} من ${tot}`);
+    } else {
+      setClass(wavePill, 'wavePill', 'status-chip wave-chip hidden');
+    }
+
+    // شريط صحة الزعيم (من view.boss) أو الخصم العادي
+    const boss = view.boss;
+    if (boss) {
+      const el = Object.hasOwn(WEAKNESS_MAP, boss.element) ? boss.element : 'fire';
+      const weakEl = WEAKNESS_MAP[el];
+      const maxHp = boss.maxHp > 0 ? boss.maxHp : MAX_HP;
+      const bHp = Math.max(0, boss.hp ?? 0);
+      const bPct = `${Math.max(0, Math.min(100, (bHp / maxHp) * 100))}%`;
+      setClass(enemyHpWrap, 'enemyHpWrap', 'enemy-hp-wrap hidden');
+      setClass(bossBarWrap, 'bossBarWrap', `boss-bar-wrap ${el}`);
+      setText(bossName, 'bossName', boss.name || 'الزعيم');
+      setText(bossWeakLabel, 'bossWeakLabel', `يضعفه: ${ELEMENT_NAMES[weakEl]}`);
+      setHtml(bossWeakIcon, 'bossWeakIcon', SPELL_SVGS[weakEl]);
+      setText(bossHpText, 'bossHpText', `${Math.round(bHp)}`);
+      setStyle(bossHpBar, 'bossHpBar', 'width', bPct);
+    } else {
+      setClass(bossBarWrap, 'bossBarWrap', 'boss-bar-wrap hidden');
+      setClass(enemyHpWrap, 'enemyHpWrap', 'enemy-hp-wrap');
+      setText(enemyLabel, 'enemyLabel', 'الخصم');
+      setText(enemyHpText, 'enemyHpText', `${e}`);
+      setStyle(enemyHpBar, 'enemyHpBar', 'width', pct(view.enemyHp));
+    }
 
     setText(playerHpText, 'playerHpText', `${p}`);
     setStyle(playerHpBar, 'playerHpBar', 'width', pct(view.playerHp));
@@ -366,7 +456,6 @@ export function createHud(root) {
     setText(trackStatus, 'trackStatus', status.text);
     setClass(trackDot, 'trackDot', 'dot' + (status.kind ? ' ' + status.kind : ''));
 
-    const conn = view.connection || { state: 'offline', text: 'غير متصل' };
     setText(connText, 'connText', conn.text || 'غير متصل');
     setClass(
       connPill,
@@ -374,8 +463,8 @@ export function createHud(root) {
       'status-chip' + (conn.state && conn.state !== 'offline' ? ' ' + conn.state : '')
     );
 
-    const duelActive = inDuelMode || conn.state === 'connected' || conn.state === 'waiting';
-    setClass(incomingBtn, 'incomingBtn', duelActive ? 'action-btn incoming hidden' : 'action-btn incoming');
+    // "ضربة قادمة" تظهر في التدريب فقط
+    setClass(incomingBtn, 'incomingBtn', trainingOnly ? 'action-btn incoming' : 'action-btn incoming hidden');
 
     // عرض وضعية اليد فقط دون أي ربط باسم تعويذة
     const pose = view.gesture && Object.hasOwn(POSE_LABELS, view.gesture) ? view.gesture : 'none';
@@ -427,13 +516,25 @@ export function createHud(root) {
     setClass(skelBtn, 'skelBtn', 'menu-btn' + (view.showSkeleton ? ' active' : ''));
 
     updateTutorial(pose);
-    updateEndScreen(view.playerHp, view.enemyHp);
+    updateEndScreen(view.playerHp, view.enemyHp, view, huntActive);
   }
 
   // أزرار شاشة البداية
+  startHuntBtn.addEventListener('click', () => {
+    gameStarted = true;
+    inDuelMode = false;
+    inHuntMode = true;
+    huntStartedAt = performance.now();
+    huntEndedAt = null;
+    startOverlay.classList.add('hidden');
+    stopTutorial(false);
+    trigger('start-hunt');
+  });
+
   startCamBtn.addEventListener('click', () => {
     gameStarted = true;
     inDuelMode = false;
+    inHuntMode = false;
     startOverlay.classList.add('hidden');
     trigger('start-camera');
     startTutorialIfNeeded();
@@ -442,6 +543,7 @@ export function createHud(root) {
   startDemoBtn.addEventListener('click', () => {
     gameStarted = true;
     inDuelMode = false;
+    inHuntMode = false;
     startOverlay.classList.add('hidden');
     trigger('start-demo');
   });
@@ -449,6 +551,7 @@ export function createHud(root) {
   hostBtn.addEventListener('click', () => {
     gameStarted = true;
     inDuelMode = true;
+    inHuntMode = false;
     startOverlay.classList.add('hidden');
     stopTutorial(false);
     trigger('host');
@@ -457,6 +560,7 @@ export function createHud(root) {
   joinBtn.addEventListener('click', () => {
     gameStarted = true;
     inDuelMode = true;
+    inHuntMode = false;
     startOverlay.classList.add('hidden');
     stopTutorial(false);
     trigger('join', roomCodeInput.value.trim().toUpperCase());
@@ -484,6 +588,10 @@ export function createHud(root) {
 
   resetBtn.addEventListener('click', () => {
     setSettingsOpen(false);
+    if (inHuntMode) {
+      huntStartedAt = performance.now();
+      huntEndedAt = null;
+    }
     trigger('reset');
   });
 
@@ -507,6 +615,10 @@ export function createHud(root) {
 
   // شاشة الفوز/الخسارة
   newRoundBtn.addEventListener('click', () => {
+    if (inHuntMode) {
+      huntStartedAt = performance.now();
+      huntEndedAt = null;
+    }
     setClass(endOverlay, 'endOverlay', 'overlay hidden');
     trigger('reset');
   });

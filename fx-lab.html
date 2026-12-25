@@ -57,6 +57,18 @@
     <div><strong>3. In / Block</strong></div>
     <div><strong>4. Impact / Shatter</strong></div>
   </section>
+
+  <section class="stage">
+    <div class="card"><canvas id="creaturesCanvas" style="height: min(76vh, 680px);"></canvas></div>
+  </section>
+  <section class="legend" style="grid-template-columns: 110px repeat(5, 1fr);">
+    <div><strong>الكائن / الحالة</strong></div>
+    <div><strong>1. spawn</strong></div>
+    <div><strong>2. idle</strong></div>
+    <div><strong>3. windup</strong></div>
+    <div><strong>4. hurt</strong></div>
+    <div><strong>5. dying</strong></div>
+  </section>
   <script type="module">
     import { createPool, MAX_PARTICLES } from './src/render/fx/pool.js';
     import { drawFire } from './src/render/fx/fire.js';
@@ -65,9 +77,12 @@
     import { drawArcane } from './src/render/fx/arcane.js';
     import { drawShield } from './src/render/fx/shield.js';
     import { drawImpact, spawnImpactBurst } from './src/render/fx/impacts.js';
+    import { drawCreature } from './src/render/creatures/index.js';
 
     const canvas = document.getElementById('labCanvas');
     const ctx = canvas.getContext('2d');
+    const cCanvas = document.getElementById('creaturesCanvas');
+    const cCtx = cCanvas.getContext('2d');
     const canvasCard = document.getElementById('canvasCard');
     const fpsStat = document.getElementById('fpsStat');
     const poolStat = document.getElementById('poolStat');
@@ -90,9 +105,26 @@
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const cRect = cCanvas.getBoundingClientRect();
+      const cw = Math.max(320, Math.floor(cRect.width));
+      const ch = Math.max(440, Math.floor(cRect.height));
+      cCanvas.width = Math.floor(cw * dpr);
+      cCanvas.height = Math.floor(ch * dpr);
+      cCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     window.addEventListener('resize', resize);
     resize();
+
+    const CREATURE_ROWS = [
+      { label: 'ember', type: 'ember' },
+      { label: 'frost', type: 'frost' },
+      { label: 'whirl', type: 'whirl' },
+      { label: 'marid (fire)', type: 'marid', element: 'fire' },
+      { label: 'marid (ice)', type: 'marid', element: 'ice' },
+      { label: 'marid (lightning)', type: 'marid', element: 'lightning' }
+    ];
+    const CREATURE_STATES = ['spawn', 'idle', 'windup', 'hurt', 'dying'];
 
     const ROWS = [
       ['fire', drawFire],
@@ -103,18 +135,18 @@
     ];
     const COLS = ['charge', 'out', 'in', 'impact'];
 
-    function drawBackground() {
+    function drawBackground(targetCtx = ctx, w = width, h = height) {
       if (bgMode === 'dark') {
-        ctx.fillStyle = '#090c15';
-        ctx.fillRect(0, 0, width, height);
+        targetCtx.fillStyle = '#090c15';
+        targetCtx.fillRect(0, 0, w, h);
       } else if (bgMode === 'light') {
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(0, 0, width, height);
+        targetCtx.fillStyle = '#e2e8f0';
+        targetCtx.fillRect(0, 0, w, h);
       } else {
-        ctx.fillStyle = '#090c15';
-        ctx.fillRect(0, 0, width / 2, height);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(width / 2, 0, width / 2, height);
+        targetCtx.fillStyle = '#090c15';
+        targetCtx.fillRect(0, 0, w / 2, h);
+        targetCtx.fillStyle = '#e2e8f0';
+        targetCtx.fillRect(w / 2, 0, w / 2, h);
       }
     }
 
@@ -185,6 +217,47 @@
         const p = Math.min(1, im.t / im.dur);
         drawImpact(ctx, im.kind, im.x, im.y, p, Math.min(width, height) * 0.16);
         if (im.t >= im.dur) activeImpacts.splice(i, 1);
+      }
+
+      // رسم الكائنات كلها وحالاتها
+      const cw = cCanvas.width / dpr;
+      const ch = cCanvas.height / dpr;
+      drawBackground(cCtx, cw, ch);
+      const cPadLeft = 96;
+      const cPadTop = 24;
+      const cCellW = (cw - cPadLeft - 12) / CREATURE_STATES.length;
+      const cCellH = (ch - cPadTop - 10) / CREATURE_ROWS.length;
+      const cSize = Math.min(cCellW, cCellH) * 0.34;
+      const cProg = (time * 0.55) % 1;
+
+      cCtx.font = 'bold 11px system-ui, sans-serif';
+      cCtx.textAlign = 'center';
+      for (let c = 0; c < CREATURE_STATES.length; c++) {
+        const cx = cPadLeft + cCellW * (c + 0.5);
+        const isLight = bgMode === 'light' || (bgMode === 'split' && cx > cw / 2);
+        cCtx.fillStyle = isLight ? '#0f172a' : '#cbd5e1';
+        cCtx.fillText(CREATURE_STATES[c], cx, 15);
+      }
+
+      for (let r = 0; r < CREATURE_ROWS.length; r++) {
+        const row = CREATURE_ROWS[r];
+        const cy = cPadTop + cCellH * (r + 0.5);
+        cCtx.fillStyle = bgMode === 'light' ? '#334155' : '#94a3b8';
+        cCtx.textAlign = 'left';
+        cCtx.fillText(row.label, 8, cy + 4);
+        for (let c = 0; c < CREATURE_STATES.length; c++) {
+          const cx = cPadLeft + cCellW * (c + 0.5);
+          drawCreature(cCtx, {
+            type: row.type,
+            element: row.element,
+            x: cx,
+            y: cy,
+            size: cSize,
+            time,
+            state: CREATURE_STATES[c],
+            progress: cProg
+          });
+        }
       }
 
       requestAnimationFrame(loop);
