@@ -1,0 +1,197 @@
+// العارض: يرسم الإطار على الـ canvas فقط ولا يغيّر حالة اللعبة.
+import { SPELLS } from '../game/spells.js';
+import { drawTarget, drawHandSkeleton } from './effects.js';
+import { createParticleField } from './particles.js';
+import { createPool } from './fx/pool.js';
+import { SPRITES } from './fx/sprites.js';
+import { drawFire } from './fx/fire.js';
+import { drawLightning } from './fx/lightning.js';
+import { drawIce } from './fx/ice.js';
+import { drawArcane } from './fx/arcane.js';
+import { drawShield } from './fx/shield.js';
+import { drawImpact, spawnImpactBurst } from './fx/impacts.js';
+
+const SPELL_DRAW = { fire: drawFire, lightning: drawLightning, ice: drawIce, arcane: drawArcane };
+const IMPACT_DUR = { hit: 0.42, blocked: 0.42, perfect: 0.55 };
+
+export function createRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+  const pool = createPool();
+  const floats = createParticleField();
+  const impacts = [];
+  let width = 0;
+  let height = 0;
+  let lastTarget = null;
+  let shieldSince = -1;
+  let rippleSince = -1;
+  let ripplePending = false;
+  let lastShield = null;
+  let shatter = null;
+
+  function resize(w, h, dpr) {
+    width = w;
+    height = h;
+    canvas.width = Math.max(1, Math.floor(width * dpr));
+    canvas.height = Math.max(1, Math.floor(height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function clear() {
+    pool.clear();
+    floats.clear();
+    impacts.length = 0;
+    shieldSince = -1;
+    rippleSince = -1;
+    ripplePending = false;
+    lastShield = null;
+    shatter = null;
+  }
+
+  function emit(event) {
+    if (!event) return;
+    if (event.type === 'cast') {
+      const sprite = SPRITES[event.spell] || SPRITES.fire;
+      const count = event.spell === 'lightning' ? 12 : 10;
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 60 + Math.random() * 120;
+        pool.spawn({
+          x: event.x, y: event.y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          maxLife: 0.3 + Math.random() * 0.25,
+          size: event.spell === 'arcane' ? 10 : 7,
+          sprite
+        });
+      }
+      return;
+    }
+    if (event.type === 'impact') {
+      const sp = SPELLS[event.spell] || SPELLS.fire;
+      const kind = event.result === 'perfect' ? 'perfect' : event.result === 'blocked' ? 'blocked' : 'hit';
+      const isIn = event.direction === 'in';
+      const tx = (lastTarget ? lastTarget.x : 0.5) * width;
+      const ty = (lastTarget ? lastTarget.y : 0.34) * height;
+      const x = isIn ? width * 0.5 : tx;
+      const y = isIn ? height * 0.53 : ty;
+      spawnImpactBurst(pool, kind, x, y);
+      impacts.push({ kind, x, y, t: 0, dur: IMPACT_DUR[kind] });
+      if (isIn) {
+        if (kind === 'blocked') {
+          ripplePending = true;
+          floats.addFloatText(width * 0.5, height * 0.46, `صد بالدرع! -${event.damage}`, '#7dd3fc');
+        } else if (kind === 'perfect') {
+          ripplePending = true;
+          floats.addFloatText(width * 0.5, height * 0.46, 'صد مثالي!', '#fef08a');
+        } else {
+          floats.addFloatText(width * 0.5, height * 0.46, `إصابة! -${event.damage}`, '#fca5a5');
+        }
+        return;
+      }
+      if (kind === 'hit' && event.damage > 0) {
+        const label = event.spell === 'ice' ? `-${event.damage} تبطيء!` : `-${event.damage}`;
+        floats.addFloatText(tx, ty - 24, label, sp.colorA);
+      }
+    }
+  }
+
+  // إحداثيات الطلقة: من الإطار إن وُجدت، وإلا من العقد (id, spell, direction, progress) فقط.
+  function projectilePos(p) {
+    let x = p.x;
+    let y = p.y;
+    let r = p.r;
+    const ease = p.progress * p.progress;
+    if (p.direction === 'in') {
+      if (x === undefined) {
+        x = width * 0.5;
+        y = height * 0.28 + (height * 0.54 - height * 0.28) * ease;
+        r = 10 + ease * Math.min(width, height) * 0.22;
+      }
+    } else if (x === undefined) {
+      const tx = lastTarget ? lastTarget.x * width : width * 0.5;
+      const ty = lastTarget ? lastTarget.y * height : height * 0.34;
+      x = width * 0.5 + (tx - width * 0.5) * p.progress;
+      y = height * 0.78 + (ty - height * 0.78) * p.progress;
+      r = (p.spell === 'arcane' ? 38 : 26) * (1 - p.progress * 0.62);
+    }
+    return { x, y, r: r ?? 26 };
+  }
+
+  function drawShieldLayer(frame, tSec, dt) {
+    const s = frame.shield;
+    if (s) {
+      if (shieldSince < 0) shieldSince = tSec;
+      lastShield = s;
+      const elapsed = tSec - shieldSince;
+      let state = elapsed < 0.12 ? 'charge' : 'out';
+      let phase = state === 'charge' ? Math.min(1, elapsed / 0.12) : 0;
+      if (ripplePending) { ripplePending = false; rippleSince = tSec; }
+      if (rippleSince >= 0) {
+        const rp = (tSec - rippleSince) / 0.35;
+        if (rp < 1) { state = 'in'; phase = rp; } else rippleSince = -1;
+      }
+      drawShield(ctx, { x: s.x, y: s.y, radius: s.radius, time: tSec, phase, state, energy: s.energy ?? 1 });
+    } else if (shieldSince >= 0) {
+      shatter = { x: lastShield.x, y: lastShield.y, radius: lastShield.radius, t: 0 };
+      shieldSince = -1;
+      rippleSince = -1;
+      ripplePending = false;
+    }
+    if (shatter) {
+      shatter.t += dt;
+      const p = Math.min(1, shatter.t / 0.3);
+      drawShield(ctx, { x: shatter.x, y: shatter.y, radius: shatter.radius, time: tSec, phase: p, state: 'impact' });
+      if (p >= 1) shatter = null;
+    }
+  }
+
+  function draw(frame, dt) {
+    const tSec = frame.time;
+    ctx.clearRect(0, 0, width, height);
+
+    if (frame.target) lastTarget = frame.target;
+    if (frame.target) drawTarget(ctx, frame.target, width, height, tSec);
+
+    const hand = frame.hand;
+    if (frame.showSkeleton && hand && hand.points) {
+      drawHandSkeleton(ctx, hand.points, hand.gesture);
+    }
+
+    // تعويذة مشحونة على اليد
+    if (hand && hand.points && hand.gesture !== 'none' && hand.gesture !== 'shield' && SPELL_DRAW[hand.gesture]) {
+      const palm = hand.points[9];
+      const tip = hand.points[8];
+      const x = hand.gesture === 'arcane' ? palm.x : tip.x;
+      const y = hand.gesture === 'arcane' ? palm.y : tip.y;
+      const baseR = Math.min(width, height) * (hand.gesture === 'arcane' ? 0.075 : 0.05);
+      SPELL_DRAW[hand.gesture](ctx, { x, y, radius: baseR, time: tSec, phase: hand.charge, state: 'charge', pool });
+    }
+
+    drawShieldLayer(frame, tSec, dt);
+
+    for (const p of frame.projectiles) {
+      const pos = projectilePos(p);
+      const fn = SPELL_DRAW[p.spell] || drawFire;
+      fn(ctx, {
+        x: pos.x, y: pos.y, radius: pos.r,
+        time: tSec, phase: p.progress,
+        state: p.direction === 'in' ? 'in' : 'out',
+        pool
+      });
+    }
+
+    pool.updateAndDraw(ctx, dt);
+
+    for (let i = impacts.length - 1; i >= 0; i--) {
+      const im = impacts[i];
+      im.t += dt;
+      const p = Math.min(1, im.t / im.dur);
+      drawImpact(ctx, im.kind, im.x, im.y, p, Math.min(width, height) * 0.13);
+      if (im.t >= im.dur) impacts.splice(i, 1);
+    }
+
+    floats.drawFloaters(ctx, dt);
+  }
+
+  return { resize, draw, emit, clear };
+}

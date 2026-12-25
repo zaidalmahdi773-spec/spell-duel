@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>مختبر تعويذات الواقع المختلط — الإصدار 2</title>
+  <style>
+    :root {
+      --bg: #07080f;
+      --surface: rgba(12, 16, 30, 0.8);
+      --border: rgba(255, 255, 255, 0.14);
+      --fire: #ff6a1a;
+      --fire-glow: #ffd166;
+      --lightning: #fde047;
+      --ice: #67e8f9;
+      --arcane: #c084fc;
+      --shield: #38bdf8;
+      --danger: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+
+    .app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #161b33 0%, #07080f 78%);
+    }
+
+    .app.shake {
+      animation: screenShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes screenShake {
+      10%, 90% { transform: translate3d(-4px, 2px, 0); }
+      20%, 80% { transform: translate3d(6px, -3px, 0); }
+      30%, 50%, 70% { transform: translate3d(-8px, 4px, 0); }
+      40%, 60% { transform: translate3d(8px, -2px, 0); }
+    }
+
+    video#cam {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+
+    video#cam.active { opacity: 1; }
+    video#cam.mirrored { transform: scaleX(-1); }
+
+    canvas#fx {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 2;
+      touch-action: none;
+    }
+
+    .flash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+      opacity: 0;
+      transition: opacity 0.18s ease-out;
+    }
+    .flash.hit {
+      background: radial-gradient(circle, rgba(239,68,68,0.12) 0%, rgba(239,68,68,0.62) 100%);
+    }
+    .flash.shield {
+      background: radial-gradient(circle, rgba(56,189,248,0.08) 0%, rgba(56,189,248,0.42) 100%);
+    }
+    .flash.bolt {
+      background: radial-gradient(circle, rgba(253,224,71,0.32) 0%, rgba(253,224,71,0) 70%);
+    }
+    .flash.active { opacity: 1; }
+
+    /* Top HUD */
+    .hud-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(7, 8, 15, 0.84) 0%, rgba(7, 8, 15, 0) 100%);
+    }
+
+    .hp-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      max-width: 680px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .hp-card {
+      background: var(--surface);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px 10px;
+    }
+
+    .hp-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .hp-track {
+      height: 7px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .hp-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.22s ease;
+    }
+
+    .hp-fill.player { background: linear-gradient(90deg, #10b981, #34d399); }
+    .hp-fill.enemy { background: linear-gradient(90deg, #f97316, #ef4444); }
+
+    .status-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      transition: border-color 0.2s, box-shadow 0.2s, color 0.2s;
+    }
+
+    .pill.gun { border-color: rgba(255,106,26,0.9); color: #ffd166; box-shadow: 0 0 12px rgba(255,106,26,0.35); }
+    .pill.victory { border-color: rgba(253,224,71,0.9); color: #fef08a; box-shadow: 0 0 12px rgba(253,224,71,0.35); }
+    .pill.horns { border-color: rgba(103,232,249,0.9); color: #a5f3fc; box-shadow: 0 0 12px rgba(103,232,249,0.35); }
+    .pill.fist { border-color: rgba(192,132,252,0.9); color: #e9d5ff; box-shadow: 0 0 12px rgba(192,132,252,0.35); }
+    .pill.shield { border-color: rgba(56,189,248,0.9); color: #bae6fd; box-shadow: 0 0 12px rgba(56,189,248,0.35); }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+    .dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .dot.loading { background: #facc15; animation: pulse 1s infinite; }
+    .dot.err { background: #ef4444; }
+
+    .conf-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .conf-bar {
+      width: 36px;
+      height: 5px;
+      background: rgba(255,255,255,0.14);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .conf-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e);
+      transition: width 0.1s linear;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    /* Bottom HUD: Spell Bar + Controls */
+    .hud-bottom {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: 8px 10px 12px;
+      background: linear-gradient(0deg, rgba(7, 8, 15, 0.94) 0%, rgba(7, 8, 15, 0) 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .spell-bar {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      max-width: 100%;
+      padding: 2px 4px;
+    }
+
+    .spell-chip {
+      appearance: none;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text);
+      border-radius: 11px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      cursor: pointer;
+      min-width: 58px;
+      transition: transform 0.12s, border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    }
+    .spell-chip:active { transform: scale(0.94); }
+    .spell-chip .sp-icon { font-size: 17px; line-height: 1.15; }
+    .spell-chip .sp-pose { font-size: 10px; color: var(--muted); }
+
+    .spell-chip.active.gun { border-color: #ff6a1a; background: rgba(255,106,26,0.2); box-shadow: 0 0 12px rgba(255,106,26,0.35); }
+    .spell-chip.active.victory { border-color: #fde047; background: rgba(253,224,71,0.18); box-shadow: 0 0 12px rgba(253,224,71,0.35); }
+    .spell-chip.active.horns { border-color: #67e8f9; background: rgba(103,232,249,0.2); box-shadow: 0 0 12px rgba(103,232,249,0.35); }
+    .spell-chip.active.fist { border-color: #c084fc; background: rgba(192,132,252,0.2); box-shadow: 0 0 12px rgba(192,132,252,0.35); }
+    .spell-chip.active.shield { border-color: #38bdf8; background: rgba(56,189,248,0.22); box-shadow: 0 0 12px rgba(56,189,248,0.35); }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      max-width: 720px;
+      width: 100%;
+    }
+
+    button.btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      backdrop-filter: blur(10px);
+      border-radius: 11px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.12s, background 0.2s, border-color 0.2s;
+    }
+    button.btn:active { transform: scale(0.95); }
+    button.btn.primary {
+      background: linear-gradient(135deg, #ea580c, #f97316);
+      border-color: rgba(255,209,102,0.5);
+      box-shadow: 0 4px 16px rgba(249,115,22,0.38);
+    }
+    button.btn.incoming {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: rgba(186,230,253,0.45);
+    }
+    button.btn.active {
+      border-color: #38bdf8;
+      background: rgba(14,165,233,0.25);
+    }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      top: 94px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      padding: 6px 13px;
+      border-radius: 99px;
+      background: rgba(15,23,42,0.92);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      max-width: 92vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    .toast.show { opacity: 1; }
+
+    /* Start Overlay */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      background: radial-gradient(circle at 50% 35%, rgba(25,29,54,0.95), rgba(7,8,15,0.98));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      transition: opacity 0.28s ease;
+    }
+    .overlay.hidden { opacity: 0; pointer-events: none; }
+
+    .card {
+      max-width: 460px;
+      width: 100%;
+      background: rgba(15,23,42,0.88);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 22px;
+      padding: 20px 18px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.62);
+    }
+
+    .badge-title {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #ffd166;
+      background: rgba(249,115,22,0.16);
+      border: 1px solid rgba(249,115,22,0.4);
+      padding: 3px 10px;
+      border-radius: 99px;
+      margin-bottom: 8px;
+    }
+
+    .card h1 { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
+    .card p { font-size: 12.5px; color: var(--muted); line-height: 1.55; margin-bottom: 14px; }
+
+    .gestures-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+    .g-item {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 12px;
+      padding: 8px 3px;
+    }
+    .g-emoji { font-size: 21px; margin-bottom: 2px; }
+    .g-name { font-size: 10.5px; font-weight: 700; margin-bottom: 1px; }
+    .g-desc { font-size: 9.5px; color: var(--muted); }
+
+    .overlay-actions { display: flex; flex-direction: column; gap: 8px; }
+    .overlay-actions button { width: 100%; justify-content: center; padding: 12px 14px; font-size: 14px; }
+
+    @media (max-width: 480px) {
+      .gestures-grid { gap: 4px; }
+      .g-emoji { font-size: 18px; }
+      .g-name { font-size: 9.5px; }
+      .g-desc { display: none; }
+      button.btn { padding: 7px 9px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <video id="cam" playsinline autoplay muted></video>
+    <canvas id="fx"></canvas>
+    <div class="flash hit" id="hitFlash"></div>
+    <div class="flash shield" id="shieldFlash"></div>
+    <div class="flash bolt" id="boltFlash"></div>
+
+    <!-- Top HUD -->
+    <div class="hud-top">
+      <div class="hp-row">
+        <div class="hp-card">
+          <div class="hp-label">
+            <span>صحتك (اللاعب)</span>
+            <span id="playerHpText">100 / 100</span>
+          </div>
+          <div class="hp-track">
+            <div class="hp-fill player" id="playerHpBar" style="width: 100%;"></div>
+          </div>
+        </div>
+        <div class="hp-card">
+          <div class="hp-label">
+            <span id="enemyLabel">الهدف / الخصم</span>
+            <span id="enemyHpText">100 / 100</span>
+          </div>
+          <div class="hp-track">
+            <div class="hp-fill enemy" id="enemyHpBar" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="status-row">
+        <div class="pill">
+          <span class="dot" id="trackDot"></span>
+          <span id="trackStatus">في انتظار البدء</span>
+        </div>
+        <div class="pill" id="gesturePill">
+          <span id="gestureText">الإشارة: —</span>
+        </div>
+        <div class="pill conf-wrap" title="ثبات الإشارة">
+          <span>الثبات</span>
+          <div class="conf-bar"><div class="conf-fill" id="confFill"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <!-- Bottom HUD -->
+    <div class="hud-bottom">
+      <div class="spell-bar" id="spellBar">
+        <button class="spell-chip active gun" data-spell="gun" type="button">
+          <span class="sp-icon">🔥</span>
+          <span>نار</span>
+          <span class="sp-pose">👉 -25</span>
+        </button>
+        <button class="spell-chip" data-spell="victory" type="button">
+          <span class="sp-icon">⚡</span>
+          <span>برق</span>
+          <span class="sp-pose">✌️ -20</span>
+        </button>
+        <button class="spell-chip" data-spell="horns" type="button">
+          <span class="sp-icon">❄️</span>
+          <span>جليد</span>
+          <span class="sp-pose">🤘 -15</span>
+        </button>
+        <button class="spell-chip" data-spell="fist" type="button">
+          <span class="sp-icon">🟣</span>
+          <span>طاقة</span>
+          <span class="sp-pose">✊ -35</span>
+        </button>
+        <button class="spell-chip" data-spell="shield" type="button">
+          <span class="sp-icon">🛡️</span>
+          <span>درع</span>
+          <span class="sp-pose">✋ صد</span>
+        </button>
+      </div>
+      <div class="controls">
+        <button class="btn primary" id="fireBtn" type="button">🔥 إطلاق</button>
+        <button class="btn incoming" id="incomingBtn" type="button">☄️ ضربة قادمة</button>
+        <button class="btn" id="flipCamBtn" type="button">🔄 الكاميرا</button>
+        <button class="btn active" id="skelBtn" type="button">✋ الهيكل</button>
+        <button class="btn" id="muteBtn" type="button">🔊 الصوت</button>
+        <button class="btn" id="resetBtn" type="button">↺ إعادة</button>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div class="overlay" id="startOverlay">
+      <div class="card">
+        <div class="badge-title">الإصدار 2 — دقة محسّنة + 5 تعاويذ</div>
+        <h1>مختبر تعويذات الواقع المختلط</h1>
+        <p>تم تحسين التتبع بتنعيم الحركة وتثبيت الإشارة (Vote Filter) لمنع التذبذب. شكّل يدك لاختيار التعويذة ثم اضغط خفض الإبهام أو حرّك يدك بسرعة للإطلاق.</p>
+        <div class="gestures-grid">
+          <div class="g-item">
+            <div class="g-emoji">👉</div>
+            <div class="g-name">نار</div>
+            <div class="g-desc">-25</div>
+          </div>
+          <div class="g-item">
+            <div class="g-emoji">✌️</div>
+            <div class="g-name">برق</div>
+            <div class="g-desc">فوري -20</div>
+          </div>
+          <div class="g-item">
+            <div class="g-emoji">🤘</div>
+            <div class="g-name">جليد</div>
+            <div class="g-desc">تبطيء -15</div>
+          </div>
+          <div class="g-item">
+            <div class="g-emoji">✊</div>
+            <div class="g-name">طاقة</div>
+            <div class="g-desc">ثقيلة -35</div>
+          </div>
+          <div class="g-item">
+            <div class="g-emoji">✋</div>
+            <div class="g-name">درع</div>
+            <div class="g-desc">صد الضربة</div>
+          </div>
+        </div>
+        <div class="overlay-actions">
+          <button class="btn primary" id="startCamBtn" type="button">📷 تشغيل الكاميرا وتتبع اليد</button>
+          <button class="btn" id="startDemoBtn" type="button">🎮 تجربة فورية بدون كاميرا</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // --- DOM References ---
+    const appEl = document.getElementById('app');
+    const videoEl = document.getElementById('cam');
+    const canvas = document.getElementById('fx');
+    const ctx = canvas.getContext('2d');
+    const startOverlay = document.getElementById('startOverlay');
+    const startCamBtn = document.getElementById('startCamBtn');
+    const startDemoBtn = document.getElementById('startDemoBtn');
+    const fireBtn = document.getElementById('fireBtn');
+    const incomingBtn = document.getElementById('incomingBtn');
+    const flipCamBtn = document.getElementById('flipCamBtn');
+    const skelBtn = document.getElementById('skelBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const trackDot = document.getElementById('trackDot');
+    const trackStatus = document.getElementById('trackStatus');
+    const gesturePill = document.getElementById('gesturePill');
+    const gestureText = document.getElementById('gestureText');
+    const confFill = document.getElementById('confFill');
+    const playerHpText = document.getElementById('playerHpText');
+    const playerHpBar = document.getElementById('playerHpBar');
+    const enemyLabel = document.getElementById('enemyLabel');
+    const enemyHpText = document.getElementById('enemyHpText');
+    const enemyHpBar = document.getElementById('enemyHpBar');
+    const hitFlash = document.getElementById('hitFlash');
+    const shieldFlash = document.getElementById('shieldFlash');
+    const boltFlash = document.getElementById('boltFlash');
+    const toastEl = document.getElementById('toast');
+    const spellChips = Array.from(document.querySelectorAll('.spell-chip'));
+
+    // --- Spell Definitions ---
+    const SPELLS = {
+      gun: {
+        id: 'gun',
+        name: 'كرة النار',
+        icon: '🔥',
+        damage: 25,
+        duration: 0.42,
+        colorA: '#ffd166',
+        colorB: '#ff6a1a',
+        btnText: '🔥 إطلاق نار'
+      },
+      victory: {
+        id: 'victory',
+        name: 'صاعقة البرق',
+        icon: '⚡',
+        damage: 20,
+        duration: 0.16,
+        colorA: '#fef08a',
+        colorB: '#38bdf8',
+        btnText: '⚡ إطلاق برق'
+      },
+      horns: {
+        id: 'horns',
+        name: 'رمح الجليد',
+        icon: '❄️',
+        damage: 15,
+        duration: 0.36,
+        colorA: '#ecfeff',
+        colorB: '#22d3ee',
+        btnText: '❄️ إطلاق جليد'
+      },
+      fist: {
+        id: 'fist',
+        name: 'موجة الطاقة',
+        icon: '🟣',
+        damage: 35,
+        duration: 0.58,
+        colorA: '#f5d0fe',
+        colorB: '#9333ea',
+        btnText: '🟣 إطلاق طاقة'
+      },
+      shield: {
+        id: 'shield',
+        name: 'الدرع السحري',
+        icon: '🛡️',
+        damage: 0,
+        duration: 0,
+        colorA: '#bae6fd',
+        colorB: '#0ea5e9',
+        btnText: '🛡️ درع نشط'
+      }
+    };
+
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],
+      [0,17]
+    ];
+
+    // --- State ---
+    let width = 0, height = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let audioCtx = null;
+    let muted = false;
+    let showSkeleton = true;
+    let cameraActive = false;
+    let facingMode = 'user';
+    let mediaStream = null;
+    let handLandmarker = null;
+    let lastVideoTime = -1;
+    let toastTimer = null;
+
+    // Smoothing & Vote Buffer for Rock-Solid Recognition
+    const SMOOTH_ALPHA = 0.45;
+    const VOTE_WINDOW = 8;
+    const gestureHistory = [];
+    let smoothedLandmarks = null;
+    let prevPalmY = null;
+    let prevPalmTime = 0;
+
+    const state = {
+      playerHP: 100,
+      enemyHP: 100,
+      gesture: 'none',       // stable recognized hand gesture
+      selectedSpell: 'gun',  // active offensive/defensive spell
+      manualShield: false,
+      thumbWasUp: false,
+      lastFireTime: 0,
+      handDetected: false,
+      aimPoint: { x: 0.5, y: 0.5 },
+      palmCenter: { x: 0.5, y: 0.65 },
+      chargeLevel: 0,
+      confidence: 0,
+      target: {
+        x: 0.5,
+        y: 0.34,
+        baseY: 0.34,
+        phase: 0,
+        hitTimer: 0,
+        slowTimer: 0
+      },
+      projectiles: [],
+      bolts: [],
+      incoming: [],
+      particles: [],
+      floatTexts: []
+    };
+
+    // --- Resize ---
+    function resize() {
+      const rect = appEl.getBoundingClientRect();
+      width = rect.width;
+      height = rect.height;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // --- UI Helpers ---
+    function showToast(msg, ms = 2200) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+    }
+
+    function setTrackStatus(text, kind) {
+      trackStatus.textContent = text;
+      trackDot.className = 'dot' + (kind ? ' ' + kind : '');
+    }
+
+    function updateHPUI() {
+      const p = Math.max(0, Math.round(state.playerHP));
+      const e = Math.max(0, Math.round(state.enemyHP));
+      playerHpText.textContent = `${p} / 100`;
+      playerHpBar.style.width = `${p}%`;
+      enemyHpText.textContent = `${e} / 100`;
+      enemyHpBar.style.width = `${e}%`;
+      enemyLabel.textContent = state.target.slowTimer > 0 ? 'الهدف (مبطّأ ❄️)' : 'الهدف / الخصم';
+    }
+
+    function syncSpellBarUI() {
+      const current = (state.gesture === 'shield' || state.manualShield)
+        ? 'shield'
+        : state.selectedSpell;
+      spellChips.forEach(chip => {
+        const sp = chip.dataset.spell;
+        chip.className = 'spell-chip' + (sp === current ? ` active ${sp}` : '');
+      });
+      const def = SPELLS[current] || SPELLS.gun;
+      fireBtn.textContent = current === 'shield' ? '🛡️ درع نشط' : def.btnText;
+    }
+
+    function updateGestureUI() {
+      const active = state.manualShield ? 'shield' : state.gesture;
+      gesturePill.className = 'pill' + (active !== 'none' ? ` ${active}` : '');
+      confFill.style.width = `${Math.round(state.confidence * 100)}%`;
+
+      if (active !== 'none' && SPELLS[active]) {
+        gestureText.textContent = `الإشارة: ${SPELLS[active].name} ${SPELLS[active].icon}`;
+      } else {
+        gestureText.textContent = 'الإشارة: —';
+      }
+      syncSpellBarUI();
+    }
+
+    // --- Synthesized Web Audio ---
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) {}
+    }
+
+    function playSFX(type) {
+      if (muted || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const gain = audioCtx.createGain();
+      gain.connect(audioCtx.destination);
+      const osc = audioCtx.createOscillator();
+      osc.connect(gain);
+
+      if (type === 'gun') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(55, now + 0.28);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.start(now); osc.stop(now + 0.3);
+      } else if (type === 'victory') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(980, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.16);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.start(now); osc.stop(now + 0.18);
+      } else if (type === 'horns') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1180, now);
+        osc.frequency.exponentialRampToValueAtTime(640, now + 0.24);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        osc.start(now); osc.stop(now + 0.26);
+      } else if (type === 'fist') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.start(now); osc.stop(now + 0.45);
+      } else if (type === 'shield') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.16);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.start(now); osc.stop(now + 0.22);
+      } else if (type === 'hit') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.3);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        osc.start(now); osc.stop(now + 0.32);
+      } else if (type === 'incoming') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(160, now + 0.24);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        osc.start(now); osc.stop(now + 0.26);
+      }
+    }
+
+    // --- Particles & Floating Text ---
+    function spawnParticles(x, y, count, colorA, colorB, speed = 130, size = 5) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const mag = (0.3 + Math.random() * 0.85) * speed;
+        state.particles.push({
+          x, y,
+          vx: Math.cos(angle) * mag,
+          vy: Math.sin(angle) * mag,
+          life: 1,
+          decay: 1.4 + Math.random() * 1.4,
+          size: size * (0.5 + Math.random() * 0.8),
+          color: Math.random() > 0.45 ? colorA : colorB
+        });
+      }
+    }
+
+    function addFloatText(x, y, text, color) {
+      state.floatTexts.push({ x, y, text, color, life: 1 });
+    }
+
+    // --- Combat Actions ---
+    function castSpell(spellId, originX, originY, targetX, targetY) {
+      const id = (spellId && spellId !== 'shield') ? spellId : 'gun';
+      const sp = SPELLS[id];
+      const now = performance.now();
+      if (now - state.lastFireTime < 360) return;
+      state.lastFireTime = now;
+
+      const ox = originX ?? (state.handDetected ? state.aimPoint.x * width : width * 0.5);
+      const oy = originY ?? (state.handDetected ? state.aimPoint.y * height : height * 0.78);
+      const tx = targetX ?? (state.target.x * width);
+      const ty = targetY ?? (state.target.y * height);
+
+      playSFX(id);
+      if (navigator.vibrate) navigator.vibrate(id === 'fist' ? 45 : 22);
+
+      // Instant Lightning Bolt
+      if (id === 'victory') {
+        const pts = [{ x: ox, y: oy }];
+        const segs = 9;
+        for (let i = 1; i < segs; i++) {
+          const frac = i / segs;
+          pts.push({
+            x: ox + (tx - ox) * frac + (Math.random() - 0.5) * 44,
+            y: oy + (ty - oy) * frac + (Math.random() - 0.5) * 28
+          });
+        }
+        pts.push({ x: tx, y: ty });
+        state.bolts.push({ pts, life: 1 });
+        boltFlash.classList.add('active');
+        setTimeout(() => boltFlash.classList.remove('active'), 110);
+        checkTargetHit(tx, ty, sp);
+        return;
+      }
+
+      // Projectile Spells (Fire, Ice, Arcane Pulse)
+      state.projectiles.push({
+        spellId: id,
+        startX: ox,
+        startY: oy,
+        targetX: tx,
+        targetY: ty,
+        t: 0,
+        duration: sp.duration
+      });
+      spawnParticles(ox, oy, 16, sp.colorA, sp.colorB, 145, id === 'fist' ? 8 : 5);
+    }
+
+    function checkTargetHit(x, y, sp) {
+      const tx = state.target.x * width;
+      const ty = state.target.y * height;
+      const hitRadius = Math.min(width, height) * 0.145;
+      const hit = state.enemyHP > 0 && Math.hypot(x - tx, y - ty) <= hitRadius;
+      spawnParticles(x, y, hit ? 30 : 12, sp.colorA, sp.colorB, hit ? 230 : 120, hit ? 7 : 5);
+      if (hit) {
+        state.enemyHP = Math.max(0, state.enemyHP - sp.damage);
+        state.target.hitTimer = 0.25;
+        if (sp.id === 'horns') {
+          state.target.slowTimer = 2.6;
+          addFloatText(tx, ty - 28, `-${sp.damage} ❄️ تبطيء!`, '#a5f3fc');
+        } else {
+          addFloatText(tx, ty - 24, `-${sp.damage} ${sp.icon}`, sp.colorA);
+        }
+        updateHPUI();
+        playSFX('hit');
+        if (state.enemyHP <= 0) {
+          showToast('🎉 تم القضاء على الهدف! اضغط "إعادة" لجولة جديدة', 3000);
+        }
+      }
+    }
+
+    function spawnIncomingFireball() {
+      const types = ['gun', 'fist', 'horns'];
+      const spellId = types[Math.floor(Math.random() * types.length)];
+      const offsetX = (Math.random() - 0.5) * 0.18;
+      state.incoming.push({
+        spellId,
+        startX: width * (0.5 + offsetX),
+        startY: height * 0.28,
+        t: 0,
+        duration: spellId === 'horns' ? 0.95 : 1.15
+      });
+      playSFX('incoming');
+      showToast(`${SPELLS[spellId].icon} ${SPELLS[spellId].name} قادمة! ارفع كفك للصد`, 1600);
+    }
+
+    function triggerPlayerHit(damage, blocked) {
+      state.playerHP = Math.max(0, state.playerHP - damage);
+      updateHPUI();
+      if (blocked) {
+        shieldFlash.classList.add('active');
+        setTimeout(() => shieldFlash.classList.remove('active'), 220);
+        spawnParticles(width * 0.5, height * 0.52, 28, '#bae6fd', '#38bdf8', 240, 7);
+        addFloatText(width * 0.5, height * 0.46, `صد بالدرع! -${damage}`, '#7dd3fc');
+        playSFX('shield');
+        if (navigator.vibrate) navigator.vibrate(28);
+      } else {
+        hitFlash.classList.add('active');
+        appEl.classList.remove('shake');
+        void appEl.offsetWidth;
+        appEl.classList.add('shake');
+        setTimeout(() => hitFlash.classList.remove('active'), 240);
+        spawnParticles(width * 0.5, height * 0.55, 36, '#ffd166', '#ef4444', 270, 9);
+        addFloatText(width * 0.5, height * 0.46, `إصابة! -${damage}`, '#fca5a5');
+        playSFX('hit');
+        if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+      }
+      if (state.playerHP <= 0) {
+        showToast('انتهت صحتك! اضغط "إعادة" لجولة جديدة', 3000);
+      }
+    }
+
+    // --- Improved Normalized Hand Classifier + Smoothing + Vote Filter ---
+    function dist(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function smoothLandmarks(raw) {
+      if (!smoothedLandmarks || smoothedLandmarks.length !== raw.length) {
+        smoothedLandmarks = raw.map(p => ({ x: p.x, y: p.y, z: p.z || 0 }));
+        return smoothedLandmarks;
+      }
+      for (let i = 0; i < raw.length; i++) {
+        smoothedLandmarks[i].x += (raw[i].x - smoothedLandmarks[i].x) * SMOOTH_ALPHA;
+        smoothedLandmarks[i].y += (raw[i].y - smoothedLandmarks[i].y) * SMOOTH_ALPHA;
+        smoothedLandmarks[i].z += ((raw[i].z || 0) - smoothedLandmarks[i].z) * SMOOTH_ALPHA;
+      }
+      return smoothedLandmarks;
+    }
+
+    function fingerExtended(lm, mcp, pip, dip, tip) {
+      // Scale- and angle-independent ratio check (works when tilted!)
+      const wrist = lm[0];
+      const dTipWrist = dist(lm[tip], wrist);
+      const dPipWrist = dist(lm[pip], wrist);
+      const dMcpWrist = dist(lm[mcp], wrist);
+      // Finger must extend meaningfully past PIP and MCP
+      return dTipWrist > dPipWrist * 1.13 && dTipWrist > dMcpWrist * 1.32;
+    }
+
+    function classifyHand(lm) {
+      const palmSize = dist(lm[0], lm[9]) || 0.001;
+      const indexUp = fingerExtended(lm, 5, 6, 7, 8);
+      const middleUp = fingerExtended(lm, 9, 10, 11, 12);
+      const ringUp = fingerExtended(lm, 13, 14, 15, 16);
+      const pinkyUp = fingerExtended(lm, 17, 18, 19, 20);
+      const thumbUp = dist(lm[4], lm[5]) > palmSize * 0.56;
+
+      let gesture = 'none';
+      if (indexUp && middleUp && ringUp && pinkyUp) {
+        gesture = 'shield';
+      } else if (indexUp && !middleUp && !ringUp && !pinkyUp) {
+        gesture = 'gun';
+      } else if (indexUp && middleUp && !ringUp && !pinkyUp) {
+        gesture = 'victory';
+      } else if (indexUp && !middleUp && !ringUp && pinkyUp) {
+        gesture = 'horns';
+      } else if (!indexUp && !middleUp && !ringUp && !pinkyUp) {
+        gesture = 'fist';
+      }
+      return { gesture, thumbUp };
+    }
+
+    function voteGesture(rawGesture) {
+      gestureHistory.push(rawGesture);
+      if (gestureHistory.length > VOTE_WINDOW) gestureHistory.shift();
+      const counts = {};
+      let best = 'none', bestCount = 0;
+      for (const g of gestureHistory) {
+        counts[g] = (counts[g] || 0) + 1;
+        if (counts[g] > bestCount) {
+          bestCount = counts[g];
+          best = g;
+        }
+      }
+      const ratio = bestCount / gestureHistory.length;
+      state.confidence = ratio;
+      // Require majority agreement to switch gesture (reduces flicker!)
+      if (ratio >= 0.58) {
+        return best;
+      }
+      return state.gesture;
+    }
+
+    function mapLandmark(p) {
+      const x = facingMode === 'user' ? (1 - p.x) : p.x;
+      return { x, y: p.y };
+    }
+
+    // --- Camera & MediaPipe Setup ---
+    async function initMediaPipe() {
+      if (handLandmarker) return true;
+      setTrackStatus('جاري تحميل نموذج تتبع اليد...', 'loading');
+      try {
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+        const { FilesetResolver, HandLandmarker } = vision;
+        const filesetResolver = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+        handLandmarker = await HandLandmarker.createFromOptions(filesetResolver, {
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: 1
+        });
+        return true;
+      } catch (err) {
+        console.warn('MediaPipe load failed:', err);
+        setTrackStatus('تعذّر تحميل نموذج اليد (اللمس متاح)', 'err');
+        showToast('تم تفعيل التحكم باللمس كبديل عن تتبع اليد', 3000);
+        return false;
+      }
+    }
+
+    async function startCamera() {
+      stopCamera();
+      setTrackStatus('جاري فتح الكاميرا...', 'loading');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setTrackStatus('الكاميرا غير متاحة — وضع المحاكاة', 'err');
+        showToast('استخدم رابط HTTPS أو أزرار المحاكاة', 3000);
+        return false;
+      }
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+        videoEl.srcObject = mediaStream;
+        await videoEl.play();
+        videoEl.classList.add('active');
+        videoEl.classList.toggle('mirrored', facingMode === 'user');
+        cameraActive = true;
+        const ok = await initMediaPipe();
+        if (ok) {
+          setTrackStatus('تتبع اليد جاهز — جرّب الإشارات الخمس', 'live');
+        }
+        return true;
+      } catch (err) {
+        console.warn('Camera error:', err);
+        setTrackStatus('تم رفض الكاميرا — وضع المحاكاة', 'err');
+        showToast('يمكنك اختيار التعاويذ والإطلاق باللمس', 2800);
+        return false;
+      }
+    }
+
+    function stopCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      videoEl.srcObject = null;
+      videoEl.classList.remove('active');
+      cameraActive = false;
+      state.handDetected = false;
+      smoothedLandmarks = null;
+      gestureHistory.length = 0;
+    }
+
+    // --- Drawing Helpers ---
+    function drawSpellOrb(x, y, radius, time, spellId) {
+      const sp = SPELLS[spellId] || SPELLS.gun;
+      const grad = ctx.createRadialGradient(x, y, radius * 0.08, x, y, radius * 2.15);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.28, sp.colorA);
+      grad.addColorStop(0.62, sp.colorB);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 2.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(time * (spellId === 'fist' ? -3.5 : 5));
+      ctx.strokeStyle = sp.colorA;
+      ctx.lineWidth = Math.max(1.5, radius * 0.11);
+
+      if (spellId === 'horns') {
+        // Frost diamond crystal ring
+        ctx.beginPath();
+        for (let i = 0; i < 4; i++) {
+          const a = (Math.PI / 2) * i;
+          const px = Math.cos(a) * radius * 1.25;
+          const py = Math.sin(a) * radius * 1.25;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      } else {
+        ctx.setLineDash([radius * 0.55, radius * 0.4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawShield(x, y, radius, time) {
+      ctx.save();
+      ctx.translate(x, y);
+      const grad = ctx.createRadialGradient(0, 0, radius * 0.25, 0, 0, radius);
+      grad.addColorStop(0, 'rgba(56,189,248,0.08)');
+      grad.addColorStop(0.78, 'rgba(56,189,248,0.26)');
+      grad.addColorStop(1, 'rgba(186,230,253,0.65)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(125,211,252,0.95)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.rotate(time * 1.5);
+      ctx.strokeStyle = 'rgba(224,242,254,0.82)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        const px = Math.cos(a) * radius * 0.78;
+        const py = Math.sin(a) * radius * 0.78;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawTarget(time) {
+      const tx = state.target.x * width;
+      const ty = state.target.y * height;
+      const r = Math.min(width, height) * 0.085;
+      const hitScale = state.target.hitTimer > 0 ? 1.18 : 1;
+      const slowed = state.target.slowTimer > 0;
+
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.scale(hitScale, hitScale);
+      const pulse = 1 + Math.sin(time * (slowed ? 2 : 4)) * 0.06;
+      ctx.strokeStyle = state.target.hitTimer > 0
+        ? '#ffd166'
+        : slowed ? 'rgba(103,232,249,0.95)' : 'rgba(248,113,113,0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.25, 0); ctx.lineTo(-r * 0.7, 0);
+      ctx.moveTo(r * 0.7, 0); ctx.lineTo(r * 1.25, 0);
+      ctx.moveTo(0, -r * 1.25); ctx.lineTo(0, -r * 0.7);
+      ctx.moveTo(0, r * 0.7); ctx.lineTo(0, r * 1.25);
+      ctx.stroke();
+
+      ctx.fillStyle = slowed ? '#67e8f9' : 'rgba(239,68,68,0.8)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawHandSkeleton(lm) {
+      const sp = SPELLS[state.gesture];
+      ctx.save();
+      ctx.strokeStyle = sp ? sp.colorB : 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = 2;
+      for (const [a, b] of HAND_CONNECTIONS) {
+        const pa = mapLandmark(lm[a]);
+        const pb = mapLandmark(lm[b]);
+        ctx.beginPath();
+        ctx.moveTo(pa.x * width, pa.y * height);
+        ctx.lineTo(pb.x * width, pb.y * height);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff';
+      for (const p of lm) {
+        const mp = mapLandmark(p);
+        ctx.beginPath();
+        ctx.arc(mp.x * width, mp.y * height, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // --- Main Loop ---
+    let prevTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - prevTime) / 1000);
+      prevTime = now;
+      const tSec = now / 1000;
+
+      // MediaPipe Tracking Step
+      if (cameraActive && handLandmarker && videoEl.readyState >= 2) {
+        if (videoEl.currentTime !== lastVideoTime) {
+          lastVideoTime = videoEl.currentTime;
+          try {
+            const result = handLandmarker.detectForVideo(videoEl, now);
+            if (result && result.landmarks && result.landmarks.length > 0) {
+              const lm = smoothLandmarks(result.landmarks[0]);
+              state.handDetected = true;
+
+              const { gesture: rawGesture, thumbUp } = classifyHand(lm);
+              const stableGesture = voteGesture(rawGesture);
+
+              const tip = mapLandmark(lm[8]);
+              const palm = mapLandmark(lm[9]);
+              state.aimPoint = { x: tip.x, y: tip.y };
+              state.palmCenter = { x: palm.x, y: palm.y };
+
+              // Velocity-based upward flick detection (extra trigger!)
+              let flickUp = false;
+              if (prevPalmY !== null) {
+                const elapsed = Math.max(0.016, (now - prevPalmTime) / 1000);
+                const vy = (prevPalmY - palm.y) / elapsed;
+                flickUp = vy > 1.35;
+              }
+              prevPalmY = palm.y;
+              prevPalmTime = now;
+
+              if (stableGesture !== 'none' && stableGesture !== 'shield') {
+                state.selectedSpell = stableGesture;
+              }
+
+              // Fire trigger: thumb drop OR upward flick while holding an offensive spell
+              const canFire = stableGesture !== 'none' && stableGesture !== 'shield' && state.chargeLevel > 0.22;
+              if (canFire && ((state.thumbWasUp && !thumbUp) || flickUp)) {
+                castSpell(stableGesture, tip.x * width, tip.y * height, state.target.x * width, state.target.y * height);
+              }
+
+              state.thumbWasUp = thumbUp;
+              state.gesture = stableGesture;
+            } else {
+              state.handDetected = false;
+              prevPalmY = null;
+              gestureHistory.length = 0;
+              state.confidence = Math.max(0, state.confidence - 0.15);
+              state.gesture = 'none';
+              state.thumbWasUp = false;
+            }
+          } catch (e) {}
+          updateGestureUI();
+        }
+      }
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Update & draw target
+      if (state.enemyHP > 0) {
+        if (state.target.slowTimer > 0) {
+          state.target.slowTimer = Math.max(0, state.target.slowTimer - dt);
+          if (state.target.slowTimer === 0) updateHPUI();
+        }
+        const speedMult = state.target.slowTimer > 0 ? 0.35 : 1;
+        state.target.phase += dt * 1.15 * speedMult;
+        state.target.x = 0.5 + Math.sin(state.target.phase) * 0.22;
+        state.target.y = state.target.baseY + Math.cos(state.target.phase * 1.7) * 0.04;
+        if (state.target.hitTimer > 0) state.target.hitTimer -= dt;
+        drawTarget(tSec);
+      }
+
+      // Draw hand skeleton
+      if (showSkeleton && state.handDetected && smoothedLandmarks) {
+        drawHandSkeleton(smoothedLandmarks);
+      }
+
+      // Charge active offensive spell orb on hand
+      const offSpell = state.gesture !== 'none' && state.gesture !== 'shield';
+      if (offSpell && state.handDetected) {
+        state.chargeLevel = Math.min(1, state.chargeLevel + dt * 2.8);
+        const sp = SPELLS[state.gesture];
+        const fx = (state.gesture === 'fist' ? state.palmCenter.x : state.aimPoint.x) * width;
+        const fy = (state.gesture === 'fist' ? state.palmCenter.y : state.aimPoint.y) * height;
+        const r = (state.gesture === 'fist' ? 20 : 13) + state.chargeLevel * 16 + Math.sin(tSec * 16) * 2;
+        drawSpellOrb(fx, fy, r, tSec, state.gesture);
+        if (Math.random() < 0.45) {
+          spawnParticles(fx, fy, 1, sp.colorA, sp.colorB, 65, 4);
+        }
+      } else {
+        state.chargeLevel = Math.max(0, state.chargeLevel - dt * 3);
+      }
+
+      // Draw shield
+      if (state.gesture === 'shield' || state.manualShield) {
+        const sx = state.handDetected && state.gesture === 'shield' ? state.palmCenter.x * width : width * 0.5;
+        const sy = state.handDetected && state.gesture === 'shield' ? state.palmCenter.y * height : height * 0.54;
+        const sr = Math.min(width, height) * (state.manualShield ? 0.26 : 0.19);
+        drawShield(sx, sy, sr, tSec);
+      }
+
+      // Update & draw instant lightning bolts
+      for (let i = state.bolts.length - 1; i >= 0; i--) {
+        const b = state.bolts[i];
+        b.life -= dt * 4.2;
+        if (b.life <= 0) { state.bolts.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, b.life);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        b.pts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+        ctx.stroke();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Update & draw outgoing projectiles
+      for (let i = state.projectiles.length - 1; i >= 0; i--) {
+        const p = state.projectiles[i];
+        const sp = SPELLS[p.spellId] || SPELLS.gun;
+        p.t += dt / p.duration;
+        const prog = Math.min(1, p.t);
+        const x = p.startX + (p.targetX - p.startX) * prog;
+        const y = p.startY + (p.targetY - p.startY) * prog;
+        const r = (p.spellId === 'fist' ? 38 : 26) * (1 - prog * 0.62);
+
+        drawSpellOrb(x, y, r, tSec, p.spellId);
+        if (Math.random() < 0.7) {
+          spawnParticles(x, y, 2, sp.colorA, sp.colorB, 60, 4);
+        }
+        if (p.t >= 1) {
+          checkTargetHit(x, y, sp);
+          state.projectiles.splice(i, 1);
+        }
+      }
+
+      // Update & draw incoming projectiles (Phone 2 sim)
+      for (let i = state.incoming.length - 1; i >= 0; i--) {
+        const inc = state.incoming[i];
+        const sp = SPELLS[inc.spellId] || SPELLS.gun;
+        inc.t += dt / inc.duration;
+        const p = Math.min(1, inc.t);
+        const ease = p * p;
+        const x = inc.startX + (width * 0.5 - inc.startX) * ease;
+        const y = inc.startY + (height * 0.54 - inc.startY) * ease;
+        const r = 10 + ease * Math.min(width, height) * 0.22;
+
+        drawSpellOrb(x, y, r, tSec, inc.spellId);
+        if (Math.random() < 0.5) {
+          spawnParticles(x, y, 1, sp.colorA, sp.colorB, 90 + ease * 140, 4 + ease * 4);
+        }
+        if (inc.t >= 1) {
+          const blocked = state.gesture === 'shield' || state.manualShield;
+          triggerPlayerHit(blocked ? 5 : sp.damage, blocked);
+          state.incoming.splice(i, 1);
+        }
+      }
+
+      // Update & draw particles
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= pt.decay * dt;
+        if (pt.life <= 0) { state.particles.splice(i, 1); continue; }
+        ctx.globalAlpha = Math.max(0, pt.life);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * pt.life, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Floating damage text
+      ctx.font = 'bold 19px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = state.floatTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatTexts[i];
+        ft.y -= 48 * dt;
+        ft.life -= dt * 1.1;
+        if (ft.life <= 0) { state.floatTexts.splice(i, 1); continue; }
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
+
+      requestAnimationFrame(loop);
+    }
+
+    // --- Event Listeners ---
+    startCamBtn.addEventListener('click', async () => {
+      unlockAudio();
+      startOverlay.classList.add('hidden');
+      await startCamera();
+    });
+
+    startDemoBtn.addEventListener('click', () => {
+      unlockAudio();
+      startOverlay.classList.add('hidden');
+      setTrackStatus('وضع المحاكاة — اختر تعويذة واضغط على الشاشة', 'live');
+      showToast('اضغط أي تعويذة بالأسفل ثم المس الشاشة للإطلاق', 2600);
+    });
+
+    spellChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        unlockAudio();
+        const sp = chip.dataset.spell;
+        if (sp === 'shield') {
+          state.manualShield = !state.manualShield;
+          if (state.manualShield) playSFX('shield');
+        } else {
+          state.manualShield = false;
+          state.selectedSpell = sp;
+          showToast(`تم اختيار: ${SPELLS[sp].icon} ${SPELLS[sp].name}`, 1400);
+        }
+        updateGestureUI();
+      });
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      unlockAudio();
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      castSpell(state.selectedSpell, width * 0.5, height * 0.84, x, y);
+    });
+
+    fireBtn.addEventListener('click', () => {
+      unlockAudio();
+      castSpell(
+        state.selectedSpell,
+        state.handDetected ? state.aimPoint.x * width : width * 0.5,
+        state.handDetected ? state.aimPoint.y * height : height * 0.8,
+        state.target.x * width,
+        state.target.y * height
+      );
+    });
+
+    incomingBtn.addEventListener('click', () => {
+      unlockAudio();
+      spawnIncomingFireball();
+    });
+
+    flipCamBtn.addEventListener('click', async () => {
+      unlockAudio();
+      facingMode = facingMode === 'user' ? 'environment' : 'user';
+      if (cameraActive) {
+        await startCamera();
+      } else {
+        showToast(facingMode === 'user' ? 'الكاميرا المختارة: أمامية' : 'الكاميرا المختارة: خلفية');
+      }
+    });
+
+    skelBtn.addEventListener('click', () => {
+      showSkeleton = !showSkeleton;
+      skelBtn.classList.toggle('active', showSkeleton);
+    });
+
+    muteBtn.addEventListener('click', () => {
+      muted = !muted;
+      muteBtn.textContent = muted ? '🔇 مكتوم' : '🔊 الصوت';
+    });
+
+    resetBtn.addEventListener('click', () => {
+      unlockAudio();
+      state.playerHP = 100;
+      state.enemyHP = 100;
+      state.target.slowTimer = 0;
+      state.projectiles = [];
+      state.bolts = [];
+      state.incoming = [];
+      state.particles = [];
+      state.floatTexts = [];
+      updateHPUI();
+      showToast('تمت إعادة الجولة!');
+    });
+
+    updateHPUI();
+    updateGestureUI();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

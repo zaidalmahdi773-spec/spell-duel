@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>مبارزة تعويذات الواقع المختلط</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <video id="cam" playsinline autoplay muted></video>
+    <canvas id="fx"></canvas>
+    <div class="flash hit" id="hitFlash"></div>
+    <div class="flash shield" id="shieldFlash"></div>
+    <div class="flash bolt" id="boltFlash"></div>
+
+    <!-- الشريط العلوي: صحة الخصم + الإعدادات + حالة مختصرة -->
+    <header class="hud-top">
+      <div class="top-row">
+        <button class="icon-btn" id="settingsBtn" type="button" aria-label="الإعدادات" aria-expanded="false" aria-controls="settingsPanel">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.9"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <div class="enemy-hp-wrap" aria-label="صحة الخصم">
+          <div class="bar-head">
+            <span id="enemyLabel">الخصم</span>
+            <span class="bar-num" id="enemyHpText">100</span>
+          </div>
+          <div class="bar-track enemy-track">
+            <div class="bar-fill enemy" id="enemyHpBar" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-strip">
+        <span class="status-chip">
+          <span class="dot" id="trackDot"></span>
+          <span id="trackStatus">في انتظار البدء</span>
+        </span>
+        <span class="status-chip" id="gesturePill">
+          <span id="gestureText">الإشارة: —</span>
+        </span>
+        <span class="status-chip" id="connPill">
+          <span id="connText">غير متصل</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- قائمة الإعدادات الموحّدة -->
+    <div class="settings-backdrop hidden" id="settingsBackdrop">
+      <div class="settings-panel" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="settings-head">
+          <h2 id="settingsTitle">الإعدادات</h2>
+          <button class="icon-btn subtle" id="settingsCloseBtn" type="button" aria-label="إغلاق الإعدادات">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="settings-list">
+          <button class="menu-btn" id="flipCamBtn" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M4 8h3l2-2h6l2 2h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M9.5 14a2.8 2.8 0 0 1 4.8-1.9l.7.7M14.5 14a2.8 2.8 0 0 1-4.8 1.9l-.7-.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span>تبديل الكاميرا</span>
+          </button>
+          <button class="menu-btn active" id="skelBtn" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M12 3v9M8 5l4 7 4-7M7 14l5-2 5 2M9 21l3-9 3 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="12" cy="12" r="2" fill="currentColor"/>
+            </svg>
+            <span id="skelBtnLabel">الهيكل: ظاهر</span>
+          </button>
+          <button class="menu-btn" id="muteBtn" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" id="muteIcon" aria-hidden="true">
+              <path d="M4 9h4l5-4v14l-5-4H4V9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span id="muteBtnLabel">الصوت: مفعّل</span>
+          </button>
+          <button class="menu-btn danger" id="resetBtn" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>إعادة الجولة</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <!-- الشريط السفلي: التعاويذ + قوس الدرع + الإطلاق + صحتك وتحتها الطاقة -->
+    <footer class="hud-bottom">
+      <div class="player-bars">
+        <div class="mini-bar">
+          <div class="bar-head">
+            <span>صحتك</span>
+            <span class="bar-num" id="playerHpText">100</span>
+          </div>
+          <div class="bar-track player-track">
+            <div class="bar-fill player" id="playerHpBar" style="width: 100%;"></div>
+          </div>
+        </div>
+        <div class="mini-bar mana-wrap">
+          <div class="bar-head">
+            <span>الطاقة</span>
+            <span class="bar-num" id="manaText">100%</span>
+          </div>
+          <div class="bar-track mana-track">
+            <div class="bar-fill mana" id="manaBar" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="spell-bar" id="spellBar">
+        <button class="spell-chip active fire" data-spell="fire" type="button" aria-label="كرة النار — كلفة 25">
+          <svg class="sp-svg" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M12.5 2.5c.8 3.2-.5 5.1-2.2 6.8C8.6 11 8 12.6 8 14.3a4.5 4.5 0 0 0 9 0c0-2.7-1.6-5-3-6.6 1.8.8 4.5 3.1 4.5 7A6.5 6.5 0 0 1 5.5 14.7c0-3.4 1.8-6.4 4.3-8.6 1-.9 2-2.1 2.7-3.6Z" fill="currentColor"/>
+            <path d="M12.2 12.2c.6 1.2 1.6 2 1.6 3.3a1.9 1.9 0 0 1-3.8 0c0-1.4 1.1-2.2 2.2-3.3Z" fill="#fff7ed" opacity="0.85"/>
+          </svg>
+          <span class="sp-meta">
+            <span class="sp-name">نار</span>
+            <span class="sp-cost">25</span>
+          </span>
+        </button>
+
+        <button class="spell-chip lightning" data-spell="lightning" type="button" aria-label="صاعقة البرق — كلفة 25">
+          <svg class="sp-svg" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M13.6 2L4.8 13.2h6.1l-1 8.8L19.2 10.6h-6.1l.5-8.6Z" fill="currentColor" stroke="#fffbeb" stroke-width="0.6" stroke-linejoin="round"/>
+          </svg>
+          <span class="sp-meta">
+            <span class="sp-name">برق</span>
+            <span class="sp-cost">25</span>
+          </span>
+        </button>
+
+        <button class="spell-chip ice" data-spell="ice" type="button" aria-label="رمح الجليد — كلفة 20">
+          <svg class="sp-svg" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M12 2.5l3 5.5-3 13.5L9 8l3-5.5Z" fill="currentColor"/>
+            <path d="M12 2.5v19M5.5 9.5l13 5M18.5 9.5l-13 5" fill="none" stroke="#ecfeff" stroke-width="1.4" stroke-linecap="round" opacity="0.9"/>
+          </svg>
+          <span class="sp-meta">
+            <span class="sp-name">جليد</span>
+            <span class="sp-cost">20</span>
+          </span>
+        </button>
+
+        <button class="spell-chip arcane" data-spell="arcane" type="button" aria-label="موجة الطاقة — كلفة 45">
+          <svg class="sp-svg" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.2" fill="currentColor"/>
+            <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="3.2 2.6"/>
+            <path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22" stroke="#f5d0fe" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span class="sp-meta">
+            <span class="sp-name">طاقة</span>
+            <span class="sp-cost">45</span>
+          </span>
+        </button>
+
+        <button class="spell-chip shield-btn" data-spell="shield" type="button" aria-label="الدرع السحري — طاقة الدرع">
+          <svg class="shield-arc" viewBox="0 0 56 56" aria-hidden="true">
+            <circle class="arc-bg" cx="28" cy="28" r="25" />
+            <circle class="arc-fill" id="shieldArc" cx="28" cy="28" r="25" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" />
+          </svg>
+          <svg class="sp-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M12 3l7 3v5.4c0 4.6-3 8.1-7 9.6-4-1.5-7-5-7-9.6V6l7-3Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+            <path d="M12 6.8v10.2" stroke="#e0f2fe" stroke-width="1.4" stroke-linecap="round" opacity="0.8"/>
+          </svg>
+          <span class="sp-cost" id="shieldEnergyText">100%</span>
+        </button>
+      </div>
+
+      <div class="action-row">
+        <button class="action-btn primary" id="fireBtn" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M3 12l17-8-6.5 16-2.5-6.5L3 12Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/>
+          </svg>
+          <span id="fireBtnText">إطلاق نار</span>
+        </button>
+        <button class="action-btn incoming" id="incomingBtn" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M19 5L6 18M6 18h8M6 18v-8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>ضربة قادمة</span>
+        </button>
+      </div>
+    </footer>
+
+    <!-- شاشة تدريب أول مرة (5 خطوات تنتظر view.gesture) -->
+    <section class="tutorial-overlay hidden" id="tutorialOverlay" role="dialog" aria-label="تدريب الإشارات">
+      <div class="tutorial-card">
+        <div class="tutorial-head">
+          <span class="tutorial-step-label" id="tutorialStepLabel">الخطوة 1 من 5</span>
+          <button class="skip-btn" id="tutorialSkipBtn" type="button">تخطٍّ</button>
+        </div>
+        <div class="tutorial-dots" id="tutorialDots" aria-hidden="true">
+          <span class="t-dot active"></span>
+          <span class="t-dot"></span>
+          <span class="t-dot"></span>
+          <span class="t-dot"></span>
+          <span class="t-dot"></span>
+        </div>
+        <div class="tutorial-body">
+          <div class="tutorial-icon" id="tutorialIcon"></div>
+          <div class="tutorial-copy">
+            <h2 id="tutorialTitle">شكّل إشارة «كرة النار»</h2>
+            <p id="tutorialHint">وجّه السبابة للأمام كما في الأيقونة</p>
+            <div class="tutorial-state" id="tutorialState">بانتظار تنفيذ الإشارة…</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- شاشتا الفوز والخسارة -->
+    <section class="overlay hidden" id="endOverlay" role="dialog" aria-modal="true" aria-labelledby="endTitle">
+      <div class="card end-card" id="endCard">
+        <div class="end-icon" id="endIcon" aria-hidden="true"></div>
+        <h1 id="endTitle">انتصرت!</h1>
+        <p id="endSubtitle">تمكّنت من هزيمة الخصم في هذه الجولة.</p>
+        <div class="end-stats">
+          <div class="stat-box">
+            <span class="stat-label">صحتك</span>
+            <span class="stat-val" id="endPlayerHp">100</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">صحة الخصم</span>
+            <span class="stat-val" id="endEnemyHp">0</span>
+          </div>
+        </div>
+        <div class="overlay-actions">
+          <button class="btn primary" id="newRoundBtn" type="button">جولة جديدة</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- شاشة البداية -->
+    <section class="overlay" id="startOverlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+      <div class="card">
+        <div class="badge-title">مبارزة بالواقع المختلط</div>
+        <h1 id="startTitle">مبارزة التعويذات</h1>
+        <p>وجّه الكاميرا نحو الخصم، وشكّل يدك لاختيار التعويذة أو رفع الدرع.</p>
+        <div class="gestures-grid">
+          <div class="g-item fire">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M12.5 2.5c.8 3.2-.5 5.1-2.2 6.8C8.6 11 8 12.6 8 14.3a4.5 4.5 0 0 0 9 0c0-2.7-1.6-5-3-6.6 1.8.8 4.5 3.1 4.5 7A6.5 6.5 0 0 1 5.5 14.7c0-3.4 1.8-6.4 4.3-8.6 1-.9 2-2.1 2.7-3.6Z" fill="currentColor"/>
+            </svg>
+            <div class="g-name">نار</div>
+            <div class="g-desc">25 طاقة</div>
+          </div>
+          <div class="g-item lightning">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M13.6 2L4.8 13.2h6.1l-1 8.8L19.2 10.6h-6.1l.5-8.6Z" fill="currentColor"/>
+            </svg>
+            <div class="g-name">برق</div>
+            <div class="g-desc">25 طاقة</div>
+          </div>
+          <div class="g-item ice">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M12 2.5l3 5.5-3 13.5L9 8l3-5.5Z" fill="currentColor"/>
+              <path d="M5.5 9.5l13 5M18.5 9.5l-13 5" fill="none" stroke="#ecfeff" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+            <div class="g-name">جليد</div>
+            <div class="g-desc">20 طاقة</div>
+          </div>
+          <div class="g-item arcane">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <circle cx="12" cy="12" r="4.2" fill="currentColor"/>
+              <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+            </svg>
+            <div class="g-name">طاقة</div>
+            <div class="g-desc">45 طاقة</div>
+          </div>
+          <div class="g-item shield">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M12 3l7 3v5.4c0 4.6-3 8.1-7 9.6-4-1.5-7-5-7-9.6V6l7-3Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            </svg>
+            <div class="g-name">درع</div>
+            <div class="g-desc">صد</div>
+          </div>
+        </div>
+        <div class="room-row">
+          <button class="btn" id="hostBtn" type="button">إنشاء غرفة</button>
+          <input id="roomCodeInput" class="room-code" type="text" maxlength="5" placeholder="الرمز" autocomplete="off" dir="ltr" />
+          <button class="btn" id="joinBtn" type="button">انضمام</button>
+        </div>
+        <div class="overlay-actions">
+          <button class="btn primary" id="startCamBtn" type="button">تشغيل الكاميرا وتتبع اليد</button>
+          <button class="btn" id="startDemoBtn" type="button">تجربة فورية بدون كاميرا</button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

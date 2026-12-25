@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX Lab — مختبر مؤثرات التعاويذ (5 × 4)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0b0e17; color: #f1f5f9; font-family: system-ui, Tahoma, Arial, sans-serif; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: rgba(15,20,34,0.92); border-bottom: 1px solid rgba(255,255,255,0.12); }
+    .bar h1 { font-size: 14px; font-weight: 800; margin-inline-end: auto; }
+    .stat { padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .stat.fps { color: #4ade80; } .stat.pool { color: #38bdf8; }
+    .btn { appearance: none; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); color: #f1f5f9; padding: 6px 10px; border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .btn.active { border-color: #38bdf8; background: rgba(56,189,248,0.2); color: #e0f2fe; }
+    .stage { padding: 12px; }
+    .card { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); background: #06080f; }
+    .card.shake { animation: shake 0.28s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+    @keyframes shake {
+      10%, 90% { transform: translate3d(-4px, 2px, 0); }
+      20%, 80% { transform: translate3d(5px, -3px, 0); }
+      30%, 50%, 70% { transform: translate3d(-6px, 3px, 0); }
+      40%, 60% { transform: translate3d(6px, -2px, 0); }
+    }
+    canvas { display: block; width: 100%; height: min(70vh, 620px); }
+    .legend { display: grid; grid-template-columns: 90px repeat(4, 1fr); gap: 6px; padding: 0 12px 12px; font-size: 11px; color: #94a3b8; }
+    .legend div { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 8px; padding: 4px 6px; }
+    .legend strong { color: #f1f5f9; }
+    @media (max-width: 720px) { .legend { display: none; } }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <h1>FX Lab — 5 مؤثرات × 4 حالات</h1>
+    <span class="stat fps" id="fpsStat">FPS: --</span>
+    <span class="stat pool" id="poolStat">Pool: 0</span>
+  </header>
+  <div class="bar">
+    <button class="btn active" id="bgSplitBtn" type="button">مقسوم (داكن / فاتح)</button>
+    <button class="btn" id="bgDarkBtn" type="button">داكن</button>
+    <button class="btn" id="bgLightBtn" type="button">فاتح</button>
+    <button class="btn" id="pauseBtn" type="button">إيقاف مؤقت</button>
+  </div>
+  <div class="bar">
+    <button class="btn" id="impHitInBtn" type="button">Hit (داخلة + اهتزاز)</button>
+    <button class="btn" id="impHitOutBtn" type="button">Hit (خارجة)</button>
+    <button class="btn" id="impBlockedBtn" type="button">Blocked (صد)</button>
+    <button class="btn" id="impPerfectBtn" type="button">Perfect (صد مثالي)</button>
+  </div>
+  <main class="stage">
+    <div class="card" id="canvasCard"><canvas id="labCanvas"></canvas></div>
+  </main>
+  <section class="legend">
+    <div><strong>المؤثر / الحالة</strong></div>
+    <div><strong>1. Charge / Appear</strong></div>
+    <div><strong>2. Out / Hold</strong></div>
+    <div><strong>3. In / Block</strong></div>
+    <div><strong>4. Impact / Shatter</strong></div>
+  </section>
+  <script type="module">
+    import { createPool, MAX_PARTICLES } from './src/render/fx/pool.js';
+    import { drawFire } from './src/render/fx/fire.js';
+    import { drawLightning } from './src/render/fx/lightning.js';
+    import { drawIce } from './src/render/fx/ice.js';
+    import { drawArcane } from './src/render/fx/arcane.js';
+    import { drawShield } from './src/render/fx/shield.js';
+    import { drawImpact, spawnImpactBurst } from './src/render/fx/impacts.js';
+
+    const canvas = document.getElementById('labCanvas');
+    const ctx = canvas.getContext('2d');
+    const canvasCard = document.getElementById('canvasCard');
+    const fpsStat = document.getElementById('fpsStat');
+    const poolStat = document.getElementById('poolStat');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const bgButtons = { split: document.getElementById('bgSplitBtn'), dark: document.getElementById('bgDarkBtn'), light: document.getElementById('bgLightBtn') };
+
+    let width = 1000, height = 540, dpr = 1;
+    let bgMode = 'split';
+    let paused = false;
+    let lastTime = performance.now();
+    let fpsAccum = 0, fpsFrames = 0;
+    const pool = createPool();
+    const activeImpacts = [];
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      width = Math.max(320, Math.floor(rect.width));
+      height = Math.max(400, Math.floor(rect.height));
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const ROWS = [
+      ['fire', drawFire],
+      ['lightning', drawLightning],
+      ['ice', drawIce],
+      ['arcane', drawArcane],
+      ['shield', drawShield]
+    ];
+    const COLS = ['charge', 'out', 'in', 'impact'];
+
+    function drawBackground() {
+      if (bgMode === 'dark') {
+        ctx.fillStyle = '#090c15';
+        ctx.fillRect(0, 0, width, height);
+      } else if (bgMode === 'light') {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(0, 0, width, height);
+      } else {
+        ctx.fillStyle = '#090c15';
+        ctx.fillRect(0, 0, width / 2, height);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(width / 2, 0, width / 2, height);
+      }
+    }
+
+    function triggerImpact(kind, x, y, incoming) {
+      activeImpacts.push({ kind, x, y, t: 0, dur: kind === 'perfect' ? 0.55 : 0.42 });
+      spawnImpactBurst(pool, kind, x, y);
+      if (kind === 'hit' && incoming) {
+        canvasCard.classList.remove('shake');
+        void canvasCard.offsetWidth;
+        canvasCard.classList.add('shake');
+      }
+    }
+
+    function setBg(mode) {
+      bgMode = mode;
+      for (const key of Object.keys(bgButtons)) bgButtons[key].classList.toggle('active', key === mode);
+    }
+
+    function loop(now) {
+      const dt = paused ? 0 : Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const time = now / 1000;
+
+      fpsFrames++;
+      fpsAccum += dt || 0.016;
+      if (fpsAccum >= 0.5) {
+        fpsStat.textContent = `FPS: ${Math.round(fpsFrames / fpsAccum)}`;
+        poolStat.textContent = `Pool: ${pool.count()} / ${MAX_PARTICLES}`;
+        fpsFrames = 0;
+        fpsAccum = 0;
+      }
+
+      drawBackground();
+
+      const padLeft = 18;
+      const padTop = 24;
+      const cellW = (width - padLeft * 2) / 4;
+      const cellH = (height - padTop - 12) / 5;
+      const baseR = Math.min(cellW, cellH) * 0.28;
+      const phase = (time * 0.72) % 1;
+
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let c = 0; c < 4; c++) {
+        const cx = padLeft + cellW * (c + 0.5);
+        const isLight = bgMode === 'light' || (bgMode === 'split' && cx > width / 2);
+        ctx.fillStyle = isLight ? '#0f172a' : '#cbd5e1';
+        ctx.fillText(COLS[c], cx, 15);
+      }
+
+      for (let r = 0; r < ROWS.length; r++) {
+        const [label, fn] = ROWS[r];
+        const cy = padTop + cellH * (r + 0.5);
+        ctx.fillStyle = bgMode === 'light' ? '#334155' : '#94a3b8';
+        ctx.textAlign = 'left';
+        ctx.fillText(label, 8, cy + 4);
+        for (let c = 0; c < 4; c++) {
+          const cx = padLeft + cellW * (c + 0.5);
+          fn(ctx, { x: cx, y: cy, radius: baseR, time, phase, state: COLS[c], pool: paused ? null : pool });
+        }
+      }
+
+      pool.updateAndDraw(ctx, dt);
+
+      for (let i = activeImpacts.length - 1; i >= 0; i--) {
+        const im = activeImpacts[i];
+        im.t += dt;
+        const p = Math.min(1, im.t / im.dur);
+        drawImpact(ctx, im.kind, im.x, im.y, p, Math.min(width, height) * 0.16);
+        if (im.t >= im.dur) activeImpacts.splice(i, 1);
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    bgButtons.split.addEventListener('click', () => setBg('split'));
+    bgButtons.dark.addEventListener('click', () => setBg('dark'));
+    bgButtons.light.addEventListener('click', () => setBg('light'));
+    pauseBtn.addEventListener('click', () => {
+      paused = !paused;
+      pauseBtn.textContent = paused ? 'استئناف' : 'إيقاف مؤقت';
+      pauseBtn.classList.toggle('active', paused);
+    });
+    document.getElementById('impHitInBtn').addEventListener('click', () => triggerImpact('hit', width / 2, height / 2, true));
+    document.getElementById('impHitOutBtn').addEventListener('click', () => triggerImpact('hit', width / 2, height / 2, false));
+    document.getElementById('impBlockedBtn').addEventListener('click', () => triggerImpact('blocked', width / 2, height / 2, false));
+    document.getElementById('impPerfectBtn').addEventListener('click', () => triggerImpact('perfect', width / 2, height / 2, false));
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
