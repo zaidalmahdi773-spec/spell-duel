@@ -1,16 +1,21 @@
-// الحلقة الرئيسية، التتبع، بناء الإطار، وربط الأحداث. وضعان: تدريب ومبارزة.
+// الحلقة الرئيسية، التتبع، وربط الأحداث. المنطق في src/game/ والرسم في src/render/.
 import { SPELLS } from './game/spells.js';
 import { createState } from './game/state.js';
 import { createCombat } from './game/combat.js';
+import { createHunt } from './game/hunt.js';
 import { createDuelSession } from './game/session.js';
-import { MAX_MANA, MAX_SHIELD, setShield } from './game/rules.js';
+import { setShield } from './game/rules.js';
+import { trainingTarget } from './game/targeting.js';
+import { buildFrame, buildHudView } from './game/viewmodel.js';
 import { createCamera } from './input/camera.js';
 import { trackHand, processHand, getHandLandmarker, abilityController } from './input/tracker.js';
 import { createRenderer } from './render/renderer.js';
 import { createHud } from './ui/hud.js';
 import { unlockAudio, playSFX } from './ui/audio.js';
-
-const LOCAL = new URLSearchParams(location.search).get('local') === '1';
+const params = new URLSearchParams(location.search);
+const LOCAL = params.get('local') === '1';
+const TRIAL_ROOM = ['chest', 'runes', 'braziers', 'boss'].includes(params.get('room')) ? params.get('room') : null;
+const SEED = Number(params.get('seed')) || 1;
 const appEl = document.getElementById('app');
 const videoEl = document.getElementById('cam');
 const canvas = document.getElementById('fx');
@@ -21,111 +26,74 @@ let width = 0, height = 0;
 let muted = false, showSkeleton = true;
 let lastVideoTime = -1, currentLandmarks = null, currentAim = null;
 let status = { text: 'في انتظار البدء', kind: '' };
-let mode = 'training'; // 'training' | 'duel'
+let mode = 'training'; // 'training' | 'duel' | 'hunt'
 let wasRoundOver = false;
-
+let pendingTouch = null;
 function setStatus(text, kind) { status = { text, kind }; }
-
-const camera = createCamera({
-  video: videoEl,
-  state,
-  onStatus: setStatus,
-  onToast: (msg, ms) => hud.toast(msg, ms)
-});
-
-function resize() {
-  const rect = appEl.getBoundingClientRect();
-  width = rect.width;
-  height = rect.height;
-  renderer.resize(width, height, Math.min(window.devicePixelRatio || 1, 2));
-}
-window.addEventListener('resize', resize);
-resize();
-
-const combat = createCombat({
-  state,
-  emit: (event) => renderer.emit(event),
-  flash: (kind) => hud.flash(kind),
-  shake: () => hud.shake(),
-  toast: (msg, ms) => hud.toast(msg, ms),
-  playSFX: (type) => playSFX(type, muted),
-  vibrate: (pattern) => { if (navigator.vibrate) navigator.vibrate(pattern); },
-  now: () => performance.now(),
-  getSize: () => ({ width, height })
-});
-
-const session = createDuelSession({
-  state,
-  local: LOCAL,
+const fx = {
   emit: (event) => { if (event.type === 'clear') renderer.clear(); else renderer.emit(event); },
   flash: (kind) => hud.flash(kind),
   shake: () => hud.shake(),
   toast: (msg, ms) => hud.toast(msg, ms),
   playSFX: (type) => playSFX(type, muted),
   vibrate: (pattern) => { if (navigator.vibrate) navigator.vibrate(pattern); },
-  getSize: () => ({ width, height }),
-  onConnection: () => {}
-});
-
+  getSize: () => ({ width, height })
+};
+const storage = (() => { try { return window.localStorage; } catch { return null; } })();
+const camera = createCamera({ video: videoEl, state, onStatus: setStatus, onToast: (msg, ms) => hud.toast(msg, ms) });
+function resize() {
+  const rect = appEl.getBoundingClientRect();
+  width = rect.width; height = rect.height;
+  renderer.resize(width, height, Math.min(window.devicePixelRatio || 1, 2));
+}
+window.addEventListener('resize', resize);
+resize();
+const combat = createCombat({ state, ...fx, now: () => performance.now() });
+const session = createDuelSession({ state, local: LOCAL, ...fx, onConnection: () => {} });
+const hunt = createHunt({ ...fx, now: () => performance.now(), storage });
 function inDuel() { return mode === 'duel' && session.isActive(); }
-function isRoundOver() { return inDuel() ? session.getDuel().isOver() : combat.isOver(); }
-function currentPlayer() {
-  const duel = inDuel() ? session.getDuel() : null;
-  return duel ? duel.getMe() : combat.getPlayer();
+function inHunt() { return mode === 'hunt'; }
+function roundOver() { return inDuel() ? session.getDuel().isOver() : inHunt() ? hunt.isOver() : combat.isOver(); }
+function activePlayer() {
+  if (inDuel()) return session.getDuel().getMe();
+  if (inHunt()) return hunt.getPlayer();
+  return combat.getPlayer();
 }
 function armedAbility() {
   return abilityController.spell || (abilityController.shield ? 'shield' : null);
 }
-
 function castSpell(spell, originX, originY, targetX, targetY, miss = false) {
   if (!spell) { hud.toast('اختر تعويذة أولاً', 1400); return; }
-  if (inDuel()) {
-    session.cast(spell, performance.now());
-    return;
-  }
+  if (inDuel()) { session.cast(spell, performance.now()); return; }
+  if (inHunt()) return;
   combat.castSpell(spell, originX, originY, targetX, targetY, miss);
 }
-
-// هدف الطلقة في التدريب: الدمية إن كان الإصبع نحو العمق (forward) أو انحرف اتجاه السبابة
-// عن الخط إلى الدمية 25° أو أقل. وإلا تطير الطلقة على امتداد الاتجاه خارج الشاشة وتخطئ.
-const AIM_TOLERANCE_DEG = 25;
-function trainingTarget(aim, ox, oy, targetX, targetY) {
-  if (!aim || aim.forward) return { x: targetX, y: targetY, miss: false };
-  const vx = targetX - ox, vy = targetY - oy;
-  const len = Math.hypot(vx, vy);
-  const cos = len > 0 ? (aim.dx * vx + aim.dy * vy) / len : 1;
-  const angle = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
-  if (angle <= AIM_TOLERANCE_DEG) return { x: targetX, y: targetY, miss: false };
-  const dist = Math.hypot(width, height) * 1.5;
-  return { x: ox + aim.dx * dist, y: oy + aim.dy * dist, miss: true };
-}
-
 // أحداث وحدة القدرات: التفعيل، الإلغاء، الإطلاق، والدرع.
 function handleAbilityEvents(events, t, aim) {
-  if (!events || events.length === 0 || isRoundOver()) return;
+  if (!events || events.length === 0 || roundOver()) return;
   for (const ev of events) {
     if (ev.type === 'arm') {
       hud.toast(`تم اختيار: ${SPELLS[ev.spell].icon} ${SPELLS[ev.spell].name}`, 1400);
     } else if (ev.type === 'shield-on') {
-      const player = currentPlayer();
+      if (inHunt() && hunt.getPhase() !== 'combat') { abilityController.dropShield(); continue; }
+      const player = activePlayer();
       setShield(player, true, t);
       if (player.shieldUp) playSFX('shield', muted);
     } else if (ev.type === 'shield-off') {
-      setShield(currentPlayer(), false, t);
+      setShield(activePlayer(), false, t);
     } else if (ev.type === 'cast') {
-      if (inDuel()) {
-        castSpell(ev.spell);
-      } else {
+      if (inDuel()) castSpell(ev.spell);
+      else if (inHunt()) hunt.castSpell(ev.spell, aim || currentAim);
+      else {
         const a = aim || currentAim;
         const ox = a ? a.x : (state.handDetected ? state.aimPoint.x : width * 0.5);
         const oy = a ? a.y : (state.handDetected ? state.aimPoint.y : height * 0.8);
-        const shot = trainingTarget(a, ox, oy, state.target.x * width, state.target.y * height);
+        const shot = trainingTarget(a, ox, oy, state.target.x * width, state.target.y * height, width, height);
         castSpell(ev.spell, ox, oy, shot.x, shot.y, shot.miss);
       }
     }
   }
 }
-
 function updateTracking(now) {
   if (!camera.isActive() || !getHandLandmarker() || videoEl.readyState < 2) return;
   if (videoEl.currentTime === lastVideoTime) return;
@@ -134,11 +102,8 @@ function updateTracking(now) {
     const result = getHandLandmarker().detectForVideo(videoEl, now);
     if (result && result.landmarks && result.landmarks.length > 0) {
       const out = trackHand(result.landmarks[0], result.worldLandmarks && result.worldLandmarks[0], now, {
-        videoWidth: videoEl.videoWidth,
-        videoHeight: videoEl.videoHeight,
-        viewWidth: width,
-        viewHeight: height,
-        mirrored: camera.getFacingMode() === 'user'
+        videoWidth: videoEl.videoWidth, videoHeight: videoEl.videoHeight,
+        viewWidth: width, viewHeight: height, mirrored: camera.getFacingMode() === 'user'
       });
       currentLandmarks = out.points;
       state.handDetected = true;
@@ -156,89 +121,44 @@ function updateTracking(now) {
     }
   } catch (e) {}
 }
-
-function buildFrame(tSec) {
-  const duel = inDuel() ? session.getDuel() : null;
-  const player = duel ? duel.getMe() : combat.getPlayer();
-  const enemyHp = duel ? duel.getEnemyHp() : combat.getDummy().hp;
-  let hand = null;
-  if (state.handDetected && currentLandmarks) {
-    hand = { points: currentLandmarks, gesture: abilityController.spell || 'none', charge: state.chargeLevel };
-  }
-  let shield = null;
-  if (player.shieldUp) {
-    const palmShield = state.handDetected && state.gesture === 'palm';
-    const sx = palmShield ? state.palmCenter.x : width * 0.5;
-    const sy = palmShield ? state.palmCenter.y : height * 0.54;
-    const sr = Math.min(width, height) * (palmShield ? 0.19 : 0.26);
-    shield = { x: sx, y: sy, radius: sr, energy: player.shieldEnergy / MAX_SHIELD };
-  }
-  const projectiles = duel ? duel.getProjectiles() : [];
-  if (!duel) {
-    for (const p of state.projectiles) {
-      const prog = Math.min(1, p.progress || 0);
-      const x = p.startX + (p.targetX - p.startX) * prog;
-      const y = p.startY + (p.targetY - p.startY) * prog;
-      const r = (p.spellId === 'arcane' ? 38 : 26) * (1 - prog * 0.62);
-      projectiles.push({ id: p, spell: p.spellId, direction: 'out', progress: prog, x, y, r });
-    }
-    for (const inc of state.incoming) {
-      const prog = Math.min(1, inc.progress || 0);
-      const ease = prog * prog;
-      const x = inc.startX + (width * 0.5 - inc.startX) * ease;
-      const y = inc.startY + (height * 0.54 - inc.startY) * ease;
-      const r = 10 + ease * Math.min(width, height) * 0.22;
-      projectiles.push({ id: inc, spell: inc.spellId, direction: 'in', progress: prog, x, y, r });
-    }
-  }
-  const target = (!duel && enemyHp > 0)
-    ? { x: state.target.x, y: state.target.y, hit: state.target.hitTimer > 0 }
-    : null;
-  return { time: tSec, hand, shield, projectiles, armed: armedAbility(), showSkeleton, target };
+function startHunt({ room = null, seed = SEED } = {}) {
+  unlockAudio();
+  mode = 'hunt';
+  wasRoundOver = false;
+  session.close();
+  combat.reset();
+  abilityController.reset();
+  hunt.start({ room, seed });
+  setStatus('وضع المطاردة — غرفة بعد غرفة', 'live');
 }
-
-function updateHud() {
-  const duel = inDuel() ? session.getDuel() : null;
-  const player = duel ? duel.getMe() : combat.getPlayer();
-  const enemyHp = duel ? duel.getEnemyHp() : combat.getDummy().hp;
-  hud.update({
-    playerHp: player.hp,
-    enemyHp,
-    mana: player.mana / MAX_MANA,
-    shieldEnergy: player.shieldEnergy / MAX_SHIELD,
-    selectedSpell: abilityController.spell,
-    armed: armedAbility(),
-    gesture: state.gesture,
-    status,
-    connection: session.getConnection(),
-    muted,
-    showSkeleton,
-    manualShield: abilityController.shield
-  });
-}
-
 let prevTime = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
-  const tSec = now / 1000;
   updateTracking(now);
   if (inDuel()) session.tick(now, abilityController.shield);
-  else combat.update(now, abilityController.shield);
-  const player = currentPlayer();
+  else if (inHunt()) {
+    const touch = pendingTouch;
+    pendingTouch = null;
+    hunt.update(now, abilityController.shield, { hand: state.handDetected ? state.palmCenter : null, touch });
+  } else combat.update(now, abilityController.shield);
+  const player = activePlayer();
   if (abilityController.shield && !player.shieldUp) abilityController.dropShield();
-  const over = isRoundOver();
-  if (over !== wasRoundOver) {
-    abilityController.reset();
-    wasRoundOver = over;
-  }
+  const over = roundOver();
+  if (over !== wasRoundOver) { abilityController.reset(); wasRoundOver = over; }
   state.manualShield = abilityController.shield;
   state.selectedSpell = abilityController.spell || 'fire';
-  renderer.draw(buildFrame(tSec), dt);
-  updateHud();
+  const armed = armedAbility();
+  renderer.draw(buildFrame({
+    tSec: now / 1000, width, height, state, currentLandmarks, mode, session, combat, hunt,
+    armed, equipped: abilityController.spell, showSkeleton
+  }), dt);
+  hud.update(buildHudView({
+    mode, session, combat, hunt, abilityController, armed,
+    gesture: state.gesture, status, muted, showSkeleton
+  }));
   requestAnimationFrame(loop);
 }
-
 // --- Event Listeners ---
 hud.on('host', async () => {
   unlockAudio();
@@ -247,7 +167,6 @@ hud.on('host', async () => {
   abilityController.reset();
   await session.connect('host');
 });
-
 hud.on('join', async (code) => {
   unlockAudio();
   mode = 'duel';
@@ -255,7 +174,6 @@ hud.on('join', async (code) => {
   abilityController.reset();
   await session.connect('join', code);
 });
-
 hud.on('start-camera', async () => {
   unlockAudio();
   mode = 'training';
@@ -264,7 +182,6 @@ hud.on('start-camera', async () => {
   abilityController.reset();
   await camera.startCamera();
 });
-
 hud.on('start-demo', () => {
   unlockAudio();
   mode = 'training';
@@ -274,36 +191,51 @@ hud.on('start-demo', () => {
   setStatus('وضع المحاكاة — اختر تعويذة واضغط على الشاشة', 'live');
   hud.toast('اضغط أي تعويذة بالأسفل، ثم وجّه السبابة نحو الهدف أو المس الشاشة للإطلاق', 2600);
 });
-
+hud.on('start-hunt', () => startHunt());
+hud.on('pick-relic', (id) => { hunt.pickRelic(id, performance.now()); });
 hud.on('select-spell', (sp) => {
   unlockAudio();
-  if (isRoundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
+  if (roundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
   const t = performance.now();
   handleAbilityEvents(abilityController.select(sp, t), t);
 });
-
 hud.on('shield-toggle', () => {
   unlockAudio();
-  if (isRoundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
+  if (roundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
   const t = performance.now();
   handleAbilityEvents(abilityController.toggleShield(), t);
 });
-
 canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
-  if (isRoundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
-  const spell = abilityController.spell;
-  if (!spell) { hud.toast('اختر تعويذة أولاً', 1400); return; }
+  if (roundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
   const rect = canvas.getBoundingClientRect();
   const x = e.clientX - rect.left;
   const y = e.clientY - rect.top;
+  if (inHunt()) {
+    pendingTouch = { x, y };
+    const phase = hunt.getPhase();
+    if (phase === 'relic' || phase === 'collect') return;
+    const sp = abilityController.spell;
+    if (!sp) { hud.toast('اختر تعويذة أولاً', 1400); return; }
+    hunt.castSpell(sp, { x, y, forward: true });
+    return;
+  }
+  const spell = abilityController.spell;
+  if (!spell) { hud.toast('اختر تعويذة أولاً', 1400); return; }
   castSpell(spell, width * 0.5, height * 0.84, x, y);
 });
-
 hud.on('fire', () => {
   unlockAudio();
-  if (isRoundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
+  if (roundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
   const spell = abilityController.spell;
+  if (inHunt()) {
+    const phase = hunt.getPhase();
+    if (phase === 'relic' || phase === 'collect') return;
+    if (!spell) { hud.toast('اختر تعويذة أولاً', 1400); return; }
+    const fallback = state.handDetected ? { x: currentAim ? currentAim.x : state.aimPoint.x, y: currentAim ? currentAim.y : state.aimPoint.y, forward: true } : { x: width * 0.5, y: height * 0.8, forward: true };
+    hunt.castSpell(spell, currentAim || fallback);
+    return;
+  }
   if (!spell) { hud.toast('اختر تعويذة أولاً', 1400); return; }
   castSpell(
     spell,
@@ -313,31 +245,32 @@ hud.on('fire', () => {
     state.target.y * height
   );
 });
-
 hud.on('incoming', () => {
   unlockAudio();
-  if (inDuel()) { hud.toast('وضع المبارزة — انتظر طلقة الخصم', 1400); return; }
+  if (inDuel() || inHunt()) { hud.toast('وضع المطاردة — انتظر هجمة الكائن', 1400); return; }
   combat.spawnIncomingFireball();
 });
-
 hud.on('flip', async () => {
   unlockAudio();
   camera.toggleFacing();
-  if (camera.isActive()) {
-    await camera.startCamera();
-  } else {
-    hud.toast(camera.getFacingMode() === 'user' ? 'الكاميرا المختارة: أمامية' : 'الكاميرا المختارة: خلفية');
-  }
+  if (camera.isActive()) await camera.startCamera();
+  else hud.toast(camera.getFacingMode() === 'user' ? 'الكاميرا المختارة: أمامية' : 'الكاميرا المختارة: خلفية');
 });
-
 hud.on('skeleton', () => { showSkeleton = !showSkeleton; });
 hud.on('mute', () => { muted = !muted; });
-
 hud.on('reset', () => {
   unlockAudio();
   if (inDuel()) {
     session.requestRematch();
     hud.toast('طُلب إعادة الجولة — بانتظار موافقة الخصم', 1800);
+    return;
+  }
+  if (inHunt()) {
+    hunt.start({ room: TRIAL_ROOM, seed: SEED });
+    abilityController.reset();
+    wasRoundOver = false;
+    renderer.clear();
+    hud.toast('بدأت المطاردة من جديد!');
     return;
   }
   combat.reset();
@@ -346,6 +279,10 @@ hud.on('reset', () => {
   renderer.clear();
   hud.toast('تمت إعادة الجولة!');
 });
-
-updateHud();
+if (TRIAL_ROOM) {
+  const overlay = document.getElementById('startOverlay');
+  if (overlay) overlay.classList.add('hidden');
+  startHunt({ room: TRIAL_ROOM, seed: SEED });
+  hud.toast(`تجربة مباشرة: ${TRIAL_ROOM}`, 2200);
+}
 requestAnimationFrame(loop);

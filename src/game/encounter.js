@@ -8,7 +8,7 @@ import { resolveImpact, MAX_HP } from './rules.js';
 import { createCombo, hitModifiers, chainCount, chainTargets, CHAIN_FACTOR } from './combos.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-export const AIM_TOLERANCE_DEG = 25;
+export { pickTarget, AIM_TOLERANCE_DEG } from './targeting.js';
 
 // عنصر الزعيم يتبدل كل 8 ثوانٍ من بداية موجته: fire ← ice ← lightning.
 function elementOf(e, t) {
@@ -16,37 +16,11 @@ function elementOf(e, t) {
   const step = Math.floor(Math.max(0, t - e.bossStartAt) / BOSS.elementMs);
   return BOSS.cycle[step % BOSS.cycle.length];
 }
-function ownerOf(e, t) {
-  return e.def.boss ? ENEMIES[BOSS.owner[elementOf(e, t)]] : e.def;
-}
+const ownerOf = (e, t) => (e.def.boss ? ENEMIES[BOSS.owner[elementOf(e, t)]] : e.def);
 const isEnraged = (e) => !!e.def.boss && e.hp < e.maxHp * BOSS.enragedAt;
 
-// التصويب: الأقرب زاوية لاتجاه السبابة ضمن 25°، أو الأقرب أفقياً لموضع الإصبع إن كان forward.
-export function pickTarget(enemies, aim, toleranceDeg = AIM_TOLERANCE_DEG) {
-  const alive = (enemies || []).filter((e) => e.hpRatio > 0 && e.state !== 'dying');
-  if (alive.length === 0) return null;
-  if (!aim || aim.forward) {
-    const fx = aim ? aim.x : 0;
-    let best = null, bestD = Infinity;
-    for (const e of alive) {
-      const d = Math.abs(e.x - fx);
-      if (d < bestD) { bestD = d; best = e; }
-    }
-    return best;
-  }
-  let best = null, bestAngle = toleranceDeg + 1e-9;
-  for (const e of alive) {
-    const vx = e.x - aim.x, vy = e.y - aim.y;
-    const len = Math.hypot(vx, vy);
-    if (len === 0) return e;
-    const cos = (aim.dx * vx + aim.dy * vy) / len;
-    const angle = Math.acos(clamp(cos, -1, 1)) * 180 / Math.PI;
-    if (angle <= toleranceDeg && angle < bestAngle) { bestAngle = angle; best = e; }
-  }
-  return best;
-}
-
-export function createEncounter({ random = Math.random, mods = {} } = {}) {
+export function createEncounter({ random = Math.random, mods = {}, waves = WAVES } = {}) {
+  const waveList = waves;
   let started = false, finished = false, won = false;
   let wave = -1, gapPending = false, nextWaveAt = 0;
   let enemies = [], shots = [], nextEnemyId = 1, nextShotId = 1;
@@ -55,7 +29,7 @@ export function createEncounter({ random = Math.random, mods = {} } = {}) {
 
   function spawnWave(index, t) {
     wave = index; gapPending = false;
-    const types = WAVES[index];
+    const types = waveList[index];
     for (const type of types) {
       const def = ENEMIES[type];
       const dir = random() < 0.5 ? -1 : 1;
@@ -227,7 +201,7 @@ export function createEncounter({ random = Math.random, mods = {} } = {}) {
     if (dtMs > 0) moveEnemies(dtMs, t);
     for (const e of enemies) stepEnemy(e, t, events);
     if (!gapPending && enemies.length > 0 && enemies.every((e) => e.hp <= 0)) {
-      if (wave === WAVES.length - 1) {
+      if (wave === waveList.length - 1) {
         finished = true; won = true;
         events.push({ type: 'won' });
       } else {
@@ -292,7 +266,7 @@ export function createEncounter({ random = Math.random, mods = {} } = {}) {
     getEnemies,
     getBoss,
     getShots: () => shots.map((s) => ({ id: s.id, enemyId: s.enemyId, spell: s.spell, nx: s.nx, ny: s.ny, progress: s.progress })),
-    getWave: () => (started && !finished && wave >= 0 ? { current: wave + 1, total: WAVES.length } : null),
+    getWave: () => (started && !finished && wave >= 0 ? { current: wave + 1, total: waveList.length } : null),
     isStarted: () => started,
     isOver: () => finished,
     isWon: () => won

@@ -44,7 +44,11 @@ frame = {
   shield: null | { x, y, radius, energy },                // energy من 0 إلى 1
   projectiles: [{ id, spell, direction: 'out'|'in', progress }],  // progress من 0 إلى 1
   armed: null | 'fire' | 'lightning' | 'ice' | 'arcane' | 'shield',  // القدرة المسلّحة
-  showSkeleton
+  showSkeleton,
+  target: null | { x, y, hit },          // الدمية في التدريب فقط
+  enemies: [{ id, type, x, y, size, state, progress, element, hpRatio }],  // x,y,size بالبكسل؛ state: spawn|idle|windup|hurt|dying
+  loot: [{ id, kind: 'essence'|'health'|'mana', x, y, radius, age, progress }],  // progress جمع اليد من 0 إلى 1
+  props: [{ kind: 'chest'|'runes'|'braziers'|'relic', ... }]  // عناصر اللغز أو بطاقات الآثار (التفاصيل في src/game/hunt-view.js)
 }
 event = { type: 'cast', spell, x, y }
       | { type: 'impact', spell, result: 'hit'|'blocked'|'perfect', damage, direction: 'out'|'in' }
@@ -54,10 +58,18 @@ event = { type: 'cast', spell, x, y }
 createHud(root) => {
   update(view),   // لا تكتب في DOM إلا عند تغير القيمة
   toast(text),
-  on(action, handler)   // 'start-camera' 'start-demo' 'flip' 'mute' 'skeleton' 'reset' 'select-spell' 'fire' 'shield-toggle' 'host' 'join'
+  on(action, handler)   // 'start-camera' 'start-demo' 'start-hunt' 'pick-relic' 'flip' 'mute' 'skeleton' 'reset' 'select-spell' 'fire' 'shield-toggle' 'host' 'join'
 }
 view = { playerHp, enemyHp, mana, shieldEnergy, selectedSpell, armed, gesture, status: {text, kind}, connection, muted, showSkeleton }
 // armed: اسم القدرة المسلّحة ('fire'|'lightning'|'ice'|'arcane'|'shield') أو null
+// إضافات المطاردة (معتمدة في مهمة المطاردة):
+//   mode: 'training' | 'duel' | 'hunt'
+//   room: null | { current, total, kind: 'combat'|'boss'|'puzzle', puzzle }   (view.wave = { current, total } للتوافق)
+//   boss: null | { name, hpRatio, hp, maxHp, element: 'fire'|'ice'|'lightning' }
+//   essence, combo, relicChoices: null | [{ id, name, desc }]
+//   huntResult: null | 'win' | 'loss'، won: null | boolean، elapsedMs
+// 'pick-relic' يمرّر id الأثر المختار. الدرع معطل أثناء اختيار الأثر.
+// للتجربة المباشرة: ?room=chest|runes|braziers|boss (ومعها ?seed=N للرحلة)
 ```
 كل الإحداثيات بكسلات CSS على الشاشة.
 

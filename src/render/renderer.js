@@ -11,6 +11,8 @@ import { drawArcane } from './fx/arcane.js';
 import { drawShield } from './fx/shield.js';
 import { drawAura } from './fx/aura.js';
 import { drawImpact, spawnImpactBurst } from './fx/impacts.js';
+import { drawCreature } from './creatures/index.js';
+import { drawLoot, drawProps } from './items.js';
 
 const SPELL_DRAW = { fire: drawFire, lightning: drawLightning, ice: drawIce, arcane: drawArcane };
 const IMPACT_DUR = { hit: 0.42, blocked: 0.42, perfect: 0.55 };
@@ -118,6 +120,22 @@ export function createRenderer(canvas) {
     return { x, y, r: r ?? 26 };
   }
 
+  function drawEnemyHpBar(enemy) {
+    if (!enemy || enemy.hpRatio === undefined) return;
+    const w = Math.max(28, enemy.size * 1.3);
+    const h = 5;
+    const x = enemy.x - w / 2;
+    const y = enemy.y - enemy.size * 1.35 - 8;
+    ctx.save();
+    ctx.globalAlpha = enemy.state === 'dying' ? Math.max(0, 1 - enemy.progress) : 1;
+    ctx.fillStyle = 'rgba(10, 8, 20, 0.65)';
+    ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    const ratio = Math.max(0, Math.min(1, enemy.hpRatio));
+    ctx.fillStyle = ratio > 0.5 ? '#4ade80' : ratio > 0.25 ? '#fbbf24' : '#f87171';
+    ctx.fillRect(x, y, w * ratio, h);
+    ctx.restore();
+  }
+
   function drawShieldLayer(frame, tSec, dt) {
     const s = frame.shield;
     if (s) {
@@ -153,6 +171,12 @@ export function createRenderer(canvas) {
     if (frame.target) lastTarget = frame.target;
     if (frame.target) drawTarget(ctx, frame.target, width, height, tSec);
 
+    for (const enemy of frame.enemies || []) {
+      drawCreature(ctx, enemy, tSec);
+      drawEnemyHpBar(enemy);
+    }
+    drawProps(ctx, frame.props, tSec);
+
     const hand = frame.hand;
     if (frame.showSkeleton && hand && hand.points) {
       drawHandSkeleton(ctx, hand.points, hand.gesture);
@@ -179,6 +203,8 @@ export function createRenderer(canvas) {
         pool
       });
     }
+
+    drawLoot(ctx, frame.loot, tSec);
 
     pool.updateAndDraw(ctx, dt);
 

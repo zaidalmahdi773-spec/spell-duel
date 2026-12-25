@@ -2,6 +2,15 @@
 export const HOVER_PICK_MS = 1200;
 export const CHOICE_COUNT = 3;
 
+// مواضع بطاقات الاختيار الثلاث على الشاشة (بكسل) — مشتركة بين المنطق والرسم.
+export function relicCardRects(width, height) {
+  const margin = width * 0.04, gap = width * 0.03;
+  const w = (width - margin * 2 - gap * 2) / 3;
+  const h = Math.min(height * 0.36, w * 1.5);
+  const y = height * 0.3;
+  return [0, 1, 2].map((i) => ({ x: margin + i * (w + gap), y, w, h }));
+}
+
 // الآثار الثمانية: كل أثر يعدّل كائن المضاعفات (mods) المستخدم في القتال والغنائم.
 export const RELIC_DEFS = [
   { id: 'fireDamage', name: 'قلب اللهب', desc: 'ضرر النار +25%' },
@@ -42,7 +51,7 @@ export function rollRelicChoices(random = Math.random, owned = []) {
 export function createRelicPicker(choices, t0 = 0) {
   let active = choices.length > 0;
   let picked = null;
-  let hoverId = null, hoverSince = t0, progress = 0;
+  let hoverId = null, hoverSince = t0, progress = 0, hoverIndex = -1;
   const inside = (r, p) => p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
   function update(t, { hand = null, touch = null, rects = [] } = {}) {
@@ -56,15 +65,16 @@ export function createRelicPicker(choices, t0 = 0) {
       if (idx >= 0) {
         const id = choices[idx];
         if (id !== hoverId) { hoverId = id; hoverSince = t; }
+        hoverIndex = idx;
         progress = Math.min(1, (t - hoverSince) / HOVER_PICK_MS);
         if (t - hoverSince >= HOVER_PICK_MS) return pick(idx);
       } else {
-        hoverId = null; progress = 0;
+        hoverId = null; hoverIndex = -1; progress = 0;
       }
     } else {
-      hoverId = null; progress = 0;
+      hoverId = null; hoverIndex = -1; progress = 0;
     }
-    return { picked: null, progress, hoverIndex: choices.indexOf(hoverId) };
+    return { picked: null, progress, hoverIndex };
   }
 
   function pick(idx) {
@@ -77,6 +87,7 @@ export function createRelicPicker(choices, t0 = 0) {
     isActive: () => active,
     getPicked: () => picked,
     getProgress: () => progress,
+    getHoverIndex: () => hoverIndex,
     update
   };
 }
