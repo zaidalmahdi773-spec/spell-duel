@@ -12,7 +12,7 @@ import { drawArcane } from './fx/arcane.js';
 import { drawShield } from './fx/shield.js';
 import { drawAura } from './fx/aura.js';
 import { drawImpact, spawnImpactBurst } from './fx/impacts.js';
-import { drawCreature, creatureTop, IMAGE_SCALE } from './creatures/index.js';
+import { drawCreature, creatureTop, creatureRgb, IMAGE_SCALE } from './creatures/index.js';
 import { drawLoot, drawProps } from './items.js';
 import { drawMarkers } from './explore-markers.js';
 import { facingEnemies } from '../game/explore-view.js';
@@ -187,6 +187,39 @@ export function createRenderer(canvas, { video = null } = {}) {
     ctx.restore();
   }
 
+  // تعتيم الخلفية أثناء دخول الوحش (1.8 ثانية).
+  function drawEntranceDark(enemy) {
+    const p = Math.max(0, Math.min(1, enemy.progress || 0));
+    const a = Math.min(1, p * 2) * 0.62;
+    const g = ctx.createRadialGradient(width * 0.5, height * 0.4, Math.min(width, height) * 0.1, width * 0.5, height * 0.5, Math.max(width, height) * 0.75);
+    g.addColorStop(0, `rgba(2,4,10,${(a * 0.5).toFixed(3)})`);
+    g.addColorStop(1, `rgba(2,4,10,${a.toFixed(3)})`);
+    ctx.save();
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
+  // دوامة بلون العنصر يخرج منها الوحش.
+  function drawEntranceSwirl(enemy, p, tSec) {
+    const rgb = creatureRgb(enemy);
+    const r = enemy.size * (0.55 + p * 0.85);
+    const x = enemy.x, y = enemy.y + enemy.size * 0.95;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const a = (0.8 - i * 0.22) * (0.6 + 0.4 * Math.sin(tSec * 6 - i));
+      ctx.strokeStyle = `rgba(${rgb},${Math.max(0, a).toFixed(3)})`;
+      ctx.lineWidth = Math.max(2, enemy.size * (0.1 - i * 0.02));
+      const rot = tSec * (2.2 + i * 0.9) + i * 2.1;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * (1 - i * 0.2), r * (0.38 - i * 0.07), 0, rot, rot + Math.PI * 1.25);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawEnemyHpBar(enemy) {
     if (!enemy || enemy.hpRatio === undefined) return;
     const w = Math.max(28, enemy.size * 1.3);
@@ -242,12 +275,21 @@ export function createRenderer(canvas, { video = null } = {}) {
     const enemies = facingEnemies(frame.enemies);
     const aliveIds = new Set(enemies.map((e) => e.id));
     for (const id of presence.keys()) if (!aliveIds.has(id)) presence.delete(id);
+    const entranceEnemy = enemies.find((e) => e.entrance && e.state === 'spawn') || null;
+    if (entranceEnemy) drawEntranceDark(entranceEnemy);
     const drawnEnemies = [];
     for (const enemy of enemies) {
       const { enemy: shown, hurtMs } = trackEnemy(enemy, tSec);
       drawnEnemies.push(shown);
-      drawCreature(ctx, shown, tSec, { brightness, hurtMs });
-      drawEnemyHpBar(enemy);
+      if (enemy.entrance && enemy.state === 'spawn') {
+        // يرتفع من الدوامة ويكبر حتى الحجم الكامل.
+        const p = Math.max(0, Math.min(1, enemy.progress || 0));
+        drawEntranceSwirl(enemy, p, tSec);
+        drawCreature(ctx, { ...shown, y: shown.y + (1 - p) * shown.size * 1.15, size: shown.size * (0.35 + 0.65 * p) }, tSec, { brightness, hurtMs });
+      } else {
+        drawCreature(ctx, shown, tSec, { brightness, hurtMs });
+        drawEnemyHpBar(enemy);
+      }
     }
     drawProps(ctx, frame.props, tSec);
     if (frame.markers) drawMarkers(ctx, frame.markers, tSec);

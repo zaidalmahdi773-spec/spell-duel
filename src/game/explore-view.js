@@ -75,7 +75,7 @@ export function enemiesForEntity({ encounter, entity, heading, width, height, mi
       id: e.id, type: e.type, x: p.x, y: p.y, yaw, pitch,
       size: worldSize(e.sizeRatio, minSide, dist, true),
       state: e.state, progress: e.progress, element: e.element, hpRatio: e.hpRatio,
-      front: p.front, onScreen: p.front && p.onScreen
+      front: p.front, onScreen: p.front && p.onScreen, entrance: true
     });
   }
   return out;

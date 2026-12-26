@@ -102,6 +102,12 @@ export function createExploreMode({
         if (fx) fx.playSFX('chime', cue.pan); else playSFX('chime');
       } else if (cue.type === 'tutorial') {
         if (fx) fx.toast(cue.text, 2400); else if (onToast) onToast(cue.text, 2400);
+      } else if (cue.type === 'sfx') {
+        if (fx) fx.playSFX(cue.name, cue.pan || 0); else playSFX(cue.name);
+      } else if (cue.type === 'toast') {
+        if (fx) fx.toast(cue.text, cue.ms || 2200);
+      } else if (cue.type === 'vibrate') {
+        if (fx) fx.vibrate(cue.pattern || 20);
       }
     }
   }

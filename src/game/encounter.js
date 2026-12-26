@@ -19,7 +19,7 @@ function elementOf(e, t) {
 const ownerOf = (e, t) => (e.def.boss ? ENEMIES[BOSS.owner[elementOf(e, t)]] : e.def);
 const isEnraged = (e) => !!e.def.boss && e.hp < e.maxHp * BOSS.enragedAt;
 
-export function createEncounter({ random = Math.random, mods = {}, waves = WAVES } = {}) {
+export function createEncounter({ random = Math.random, mods = {}, waves = WAVES, spawnMs = SPAWN_MS, minWindupMs = 0 } = {}) {
   const waveList = waves;
   let started = false, finished = false, won = false;
   let wave = -1, gapPending = false, nextWaveAt = 0;
@@ -39,8 +39,8 @@ export function createEncounter({ random = Math.random, mods = {}, waves = WAVES
         ny: Y_MIN + random() * (Y_MAX - Y_MIN),
         vx: dir * (0.015 + random() * 0.02),
         vy: (random() - 0.5) * 0.016,
-        state: 'spawn', stateStart: t, stateDur: SPAWN_MS,
-        nextAttackAt: t + SPAWN_MS + def.intervalMs,
+        state: 'spawn', stateStart: t, stateDur: spawnMs,
+        nextAttackAt: t + spawnMs + def.intervalMs,
         attackNo: 0, pendingSpell: null, stunnedUntil: -Infinity,
         frozenUntil: -Infinity, bossStartAt: t
       });
@@ -111,7 +111,7 @@ export function createEncounter({ random = Math.random, mods = {}, waves = WAVES
     if (t < e.stunnedUntil || t < e.frozenUntil) return;   // مشلول أو مجمّد: لا حركة هجوم ولا تحول حالة
     const elapsed = t - e.stateStart;
     if (e.state === 'spawn') {
-      if (elapsed >= SPAWN_MS) { e.state = 'idle'; e.stateStart = t; e.stateDur = intervalFor(e); }
+      if (elapsed >= e.stateDur) { e.state = 'idle'; e.stateStart = t; e.stateDur = intervalFor(e); }
     } else if (e.state === 'hurt') {
       if (elapsed >= e.stateDur) { e.state = 'idle'; e.stateStart = t; e.stateDur = intervalFor(e); }
     } else if (e.state === 'windup') {
@@ -128,8 +128,9 @@ export function createEncounter({ random = Math.random, mods = {}, waves = WAVES
       }
     } else if (e.state === 'idle' && t + nextWindup(e) >= e.nextAttackAt) {
       const plan = planAttack(e, t);
-      e.pendingSpell = plan.spell; e.state = 'windup'; e.stateStart = t; e.stateDur = plan.windup;
-      events.push({ type: 'windup', id: e.id, enemyId: e.id, spell: plan.spell, ms: plan.windup });
+      const windup = Math.max(plan.windup, minWindupMs);
+      e.pendingSpell = plan.spell; e.state = 'windup'; e.stateStart = t; e.stateDur = windup;
+      events.push({ type: 'windup', id: e.id, enemyId: e.id, spell: plan.spell, ms: windup });
     }
   }
 

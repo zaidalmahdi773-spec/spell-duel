@@ -13,6 +13,7 @@ import { buildLoot, buildProjectiles, buildProps } from './explore-views.js';
 import {
   senseCue, hiddenRewardCue, radarState, SENSE_VIBE_DEG, CHIME_MS, FIRST_RUN_MESSAGES
 } from './sense.js';
+import { ENTRANCE_MS, ENTRANCE_NAME_MS, MIN_ATTACK_WARNING_MS, entranceLine } from './entrance.js';
 
 export const FOCUS_DEG = 25;        // زاوية الاشتباك حول المركز
 export const FOCUS_HOLD_MS = 800;   // مدة البقاء قبل بدء الاشتباك
@@ -23,7 +24,7 @@ const itemRadius = (minSide) => minSide * LOOT_RADIUS;
 export function createExplore({ seed = 1, storage = null, random = Math.random, now = () => 0 } = {}) {
   let world, player, mods, owned, essence, kills, seals, phase;
   let encounter, puzzle, loot, shots, picker, choices, focused, focusSince, startedAt, endedAt, over, won, lastT, nextShotId, save, size;
-  let lastProgressAt, radarShownAt, radarVisible, nextBeatAt, nextChimeAt, senseGlow, cues, outCues, firstRun, tutorialStep;
+  let lastProgressAt, radarShownAt, radarVisible, nextBeatAt, nextChimeAt, senseGlow, cues, outCues, firstRun, tutorialStep, entrance;
   const heading = { yaw: 0, pitch: 0 };
   const hover = new Map();   // id عنصر → بداية تثبيت اليد عليه
 
@@ -35,7 +36,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     shots = []; picker = null; choices = []; focused = null; focusSince = 0;
     startedAt = 0; endedAt = 0; over = false; won = false; lastT = null; nextShotId = 1;
     lastProgressAt = 0; radarShownAt = null; radarVisible = false; nextBeatAt = 0; nextChimeAt = 0;
-    senseGlow = null; cues = []; outCues = []; tutorialStep = 0;
+    senseGlow = null; cues = []; outCues = []; tutorialStep = 0; entrance = null;
     firstRun = false;
     try { firstRun = !!storage && storage.getItem(TUTORIAL_KEY) !== '1'; } catch { firstRun = false; }
     hover.clear();
@@ -72,7 +73,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
 
   function finish(didWin) {
     if (over) return;
-    over = true; won = didWin; phase = 'done'; endedAt = now();
+    over = true; won = didWin; phase = 'done'; endedAt = now(); entrance = null;
     if (storage) {
       save = recordRun(save, { essence, seals, kills, timeMs: endedAt - startedAt, won: didWin });
       writeSave(save, storage);
@@ -100,8 +101,15 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     focused = entity; focusSince = t; hover.clear();
     if (entity.kind === 'monster' || entity.kind === 'portal') {
       const isBoss = entity.kind === 'portal';
-      encounter = createEncounter({ random, mods, waves: [[isBoss ? 'marid' : entity.data.type]] });
+      const type = isBoss ? 'marid' : entity.data.type;
+      // دخول 1.8 ثانية: الوحش يرتفع من الدوامة ولا يهاجم قبل انتهائه.
+      encounter = createEncounter({
+        random, mods, waves: [[type]], spawnMs: ENTRANCE_MS, minWindupMs: MIN_ATTACK_WARNING_MS
+      });
       entity.state = 'engaged'; phase = isBoss ? 'boss' : 'engaged';
+      const first = encounter.getEnemies(t)[0];
+      entrance = { until: t + ENTRANCE_MS, line: entranceLine(type, first ? first.element : null) };
+      outCues.push({ type: 'sfx', name: 'roar' });
       if (firstRun && tutorialStep === 1) nextTutorial();
       handleEvents(encounter.start(t), t);
       return;
@@ -180,7 +188,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
   function afterLoot(t) {
     const entity = focused;
     if (entity) entity.state = 'cleared';
-    encounter = null; puzzle = null;
+    encounter = null; puzzle = null; entrance = null;
     if (entity && (entity.kind === 'monster' || entity.kind === 'puzzle')) {
       seals += 1;
       openRelicChoice(t);
@@ -286,6 +294,10 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     setShield(player, shieldUp && inCombatPhase(), t);
 
     if (inCombatPhase() && encounter) {
+      if (entrance && t >= entrance.until) {
+        outCues.push({ type: 'toast', text: entrance.line, ms: ENTRANCE_NAME_MS });
+        entrance = null;
+      }
       handleEvents(encounter.update(t, player), t);
       if (over || phase !== 'engaged' && phase !== 'boss') return;
       for (let i = shots.length - 1; i >= 0; i--) {
