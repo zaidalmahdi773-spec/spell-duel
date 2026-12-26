@@ -267,6 +267,12 @@ export function createHud(root) {
   const endRoundTime = $('endRoundTime');
   const endEssenceBox = $('endEssenceBox');
   const endEssence = $('endEssence');
+  const endKillsBox = $('endKillsBox');
+  const endKills = $('endKills');
+  const endPerfectBox = $('endPerfectBox');
+  const endPerfect = $('endPerfect');
+  const endRatingBox = $('endRatingBox');
+  const endRating = $('endRating');
   const endBestBox = $('endBestBox');
   const endBest = $('endBest');
   const newRoundBtn = $('newRoundBtn');
@@ -505,10 +511,6 @@ export function createHud(root) {
       const elapsedMs = view.elapsedMs ?? view.durationMs ?? view.timeMs ?? (huntStartedAt !== null ? huntEndedAt - huntStartedAt : 0);
       const essenceVal = Math.max(0, Math.round(view.essence ?? 0));
       const best = readHuntBest();
-      if (exploreMode) {
-        setClass(endPlayerHpBox, 'endPlayerHpBox', 'stat-box hidden');
-        setClass(endEnemyHpBox, 'endEnemyHpBox', 'stat-box hidden');
-      }
       if (!recordedBestForRound) {
         recordedBestForRound = true;
         let updated = false;
@@ -519,19 +521,41 @@ export function createHud(root) {
       setClass(endPlayerHpBox, 'endPlayerHpBox', 'stat-box hidden');
       setClass(endEnemyHpBox, 'endEnemyHpBox', 'stat-box hidden');
       setClass(endStats, 'endStats', 'end-stats has-time');
-      setClass(endTimeBox, 'endTimeBox', 'stat-box');
-      setClass(endEssenceBox, 'endEssenceBox', 'stat-box');
-      setClass(endBestBox, 'endBestBox', 'stat-box');
-      setText(endRoundTime, 'endRoundTime', formatDuration(elapsedMs));
-      setText(endEssence, 'endEssence', `${essenceVal}`);
-      setText(endBest, 'endBest', best.timeMs !== null ? `${best.essence} • ${formatDuration(best.timeMs)}` : `${best.essence}`);
-      setText(newRoundBtn, 'newRoundBtn', 'حاول ثانية');
+      if (exploreMode) {
+        // شاشة نهاية الاستكشاف: الزمن، القتلى، الصد المثالي، التقييم، وأفضل نتيجة.
+        setClass(endTimeBox, 'endTimeBox', 'stat-box');
+        setClass(endEssenceBox, 'endEssenceBox', 'stat-box hidden');
+        setClass(endKillsBox, 'endKillsBox', 'stat-box');
+        setClass(endPerfectBox, 'endPerfectBox', 'stat-box');
+        setClass(endRatingBox, 'endRatingBox', 'stat-box');
+        setClass(endBestBox, 'endBestBox', 'stat-box');
+        setText(endRoundTime, 'endRoundTime', formatDuration(elapsedMs));
+        setText(endKills, 'endKills', `${Math.max(0, Math.round(view.killsTotal ?? 0))}`);
+        setText(endPerfect, 'endPerfect', `${Math.max(0, Math.round(view.perfectBlocks ?? 0))}`);
+        setText(endRating, 'endRating', `${view.rating || 'C'}`);
+        setText(endBest, 'endBest', view.bestTimeMs ? formatDuration(view.bestTimeMs) : '—');
+        setText(newRoundBtn, 'newRoundBtn', 'رحلة جديدة');
+      } else {
+        setClass(endTimeBox, 'endTimeBox', 'stat-box');
+        setClass(endEssenceBox, 'endEssenceBox', 'stat-box');
+        setClass(endKillsBox, 'endKillsBox', 'stat-box hidden');
+        setClass(endPerfectBox, 'endPerfectBox', 'stat-box hidden');
+        setClass(endRatingBox, 'endRatingBox', 'stat-box hidden');
+        setClass(endBestBox, 'endBestBox', 'stat-box');
+        setText(endRoundTime, 'endRoundTime', formatDuration(elapsedMs));
+        setText(endEssence, 'endEssence', `${essenceVal}`);
+        setText(endBest, 'endBest', best.timeMs !== null ? `${best.essence} • ${formatDuration(best.timeMs)}` : `${best.essence}`);
+        setText(newRoundBtn, 'newRoundBtn', 'حاول ثانية');
+      }
     } else {
       setClass(endPlayerHpBox, 'endPlayerHpBox', 'stat-box');
       setClass(endEnemyHpBox, 'endEnemyHpBox', 'stat-box');
       setClass(endStats, 'endStats', 'end-stats');
       setClass(endTimeBox, 'endTimeBox', 'stat-box hidden');
       setClass(endEssenceBox, 'endEssenceBox', 'stat-box hidden');
+      setClass(endKillsBox, 'endKillsBox', 'stat-box hidden');
+      setClass(endPerfectBox, 'endPerfectBox', 'stat-box hidden');
+      setClass(endRatingBox, 'endRatingBox', 'stat-box hidden');
       setClass(endBestBox, 'endBestBox', 'stat-box hidden');
       setText(newRoundBtn, 'newRoundBtn', 'جولة جديدة');
     }

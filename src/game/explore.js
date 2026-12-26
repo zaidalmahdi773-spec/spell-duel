@@ -16,6 +16,7 @@ import {
 import { ENTRANCE_MS, ENTRANCE_NAME_MS, MIN_ATTACK_WARNING_MS, entranceLine } from './entrance.js';
 import { createBehavior, stepBehavior, behaviorHit } from './behaviors.js';
 import { angleDelta } from '../core/orientation.js';
+import { rateRun } from './rating.js';
 
 export const FOCUS_DEG = 25;        // زاوية الاشتباك حول المركز
 export const FOCUS_HOLD_MS = 800;   // مدة البقاء قبل بدء الاشتباك
@@ -27,7 +28,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
   let world, player, mods, owned, essence, kills, seals, phase;
   let encounter, puzzle, loot, shots, picker, choices, focused, focusSince, startedAt, endedAt, over, won, lastT, nextShotId, save, size;
   let lastProgressAt, radarShownAt, radarVisible, nextBeatAt, nextChimeAt, senseGlow, cues, outCues, firstRun, tutorialStep, entrance;
-  let behaviors, alerts, behaviorLastT;
+  let behaviors, alerts, behaviorLastT, perfectBlocks, pickupIndex;
   const heading = { yaw: 0, pitch: 0 };
   const hover = new Map();   // id عنصر → بداية تثبيت اليد عليه
 
@@ -40,7 +41,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     startedAt = 0; endedAt = 0; over = false; won = false; lastT = null; nextShotId = 1;
     lastProgressAt = 0; radarShownAt = null; radarVisible = false; nextBeatAt = 0; nextChimeAt = 0;
     senseGlow = null; cues = []; outCues = []; tutorialStep = 0; entrance = null;
-    behaviors = new Map(); alerts = []; behaviorLastT = null;
+    behaviors = new Map(); alerts = []; behaviorLastT = null; perfectBlocks = 0; pickupIndex = 0;
     firstRun = false;
     try { firstRun = !!storage && storage.getItem(TUTORIAL_KEY) !== '1'; } catch { firstRun = false; }
     hover.clear();
@@ -72,7 +73,10 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     startedAt = now(); lastT = startedAt;
     lastProgressAt = startedAt;
     phase = 'scanning';
-    if (firstRun) pushTutorial(FIRST_RUN_MESSAGES[0]);
+    if (firstRun) {
+      tutorialStep = 1;
+      cues.push({ type: 'tutorial', text: FIRST_RUN_MESSAGES[0] });
+    }
   }
 
   function finish(didWin) {
@@ -155,7 +159,14 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
       if (events.some((e) => e.type === 'puzzle-solved')) {
         essence += 1;
         markProgress(t);
-        loot.drop({ nx: 0.5, ny: 0.48 }, t);
+        pickupIndex = 0;
+        if (puzzle.kind === 'chest') cues.push({ type: 'sfx', name: 'chest' });
+        cues.push({
+          type: 'toast',
+          text: puzzle.kind === 'chest' ? 'فتحت الصندوق! حصلت على جوهر +1' : 'أنجزت الأحجية! حصلت على جوهر +1',
+          ms: 1500
+        });
+        loot.drop({ nx: 0.5, ny: 0.48 }, t, { spread: 0.14 });
         phase = 'looting';
       }
       return events;
@@ -220,21 +231,25 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
   function dropLoot(ev) {
     if (!encounter) return;
     const e = encounter.getEnemies().find((x) => x.id === ev.id);
-    if (e) loot.drop({ nx: 0.5 + (e.nx - 0.5) * 0.2, ny: 0.48 + (e.ny - 0.35) * 0.2 }, lastT ?? now());
+    if (e) loot.drop({ nx: 0.5 + (e.nx - 0.5) * 0.2, ny: 0.48 + (e.ny - 0.35) * 0.2 }, lastT ?? now(), { spread: 0.12 });
   }
 
   function handleEvents(events, t) {
     for (const ev of events) {
       if (ev.type === 'enemy-death') {
         markProgress(t);
+        pickupIndex = 0;
+        // إبطاء 350ms + انفجار جسيمات عند القتل.
+        outCues.push({ type: 'kill', enemyType: ev.enemyType });
         kills[ev.enemyType] = (kills[ev.enemyType] || 0) + 1;
         if (phase === 'boss' && ev.enemyType === 'marid') { if (focused) focused.state = 'cleared'; finish(true); return; }
         dropLoot(ev);
       } else if (ev.type === 'windup') {
         if (firstRun && tutorialStep === 2) nextTutorial();
         warnOffscreen(ev, t);
-      } else if (ev.type === 'incoming-impact' && ev.result === 'perfect' && mods.perfectMana) {
-        player.mana = Math.min(MAX_MANA, player.mana + mods.perfectMana);
+      } else if (ev.type === 'incoming-impact') {
+        if (ev.result === 'perfect') perfectBlocks += 1;
+        if (ev.result === 'perfect' && mods.perfectMana) player.mana = Math.min(MAX_MANA, player.mana + mods.perfectMana);
       } else if (ev.type === 'won') {
         markProgress(t);
         if (phase === 'boss') { if (focused) focused.state = 'cleared'; finish(true); return; }
@@ -292,7 +307,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
 
   // يعيد قائمة الإشارات (نبض/رنة/تعليم) الناتجة عن هذه الخطوة.
   function update(t, input = {}) {
-    const out = cues; cues = [];
+    outCues = cues; cues = [];
     lastT = t;
     if (!size) size = { width: input.width || 390, height: input.height || 844 };
     if (input.width) size = { width: input.width, height: input.height };
@@ -377,9 +392,11 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
       alerts = alerts.filter((a) => a.until > t);
     }
 
-    const lootInput = { hand, touch, width, height, mods, attractAll: phase === 'looting' };
+    const lootInput = { hand, touch, width, height, mods, attractAll: phase === 'looting', attractDelayMs: 500 };
     for (const ev of loot.update(t, lootInput)) {
       if (ev.type !== 'loot-pickup') continue;
+      pickupIndex += 1;
+      outCues.push({ type: 'sfx', name: 'loot-' + Math.min(3, pickupIndex), pan: 0 });
       if (ev.kind === 'essence') essence += ev.value;
       else if (ev.kind === 'health') player.hp = Math.min(maxHp(), player.hp + ev.value);
       else if (ev.kind === 'mana') player.mana = Math.min(MAX_MANA, player.mana + ev.value);
@@ -421,6 +438,9 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     getRelicProgress: () => (picker ? picker.getProgress() : 0),
     getEssence: () => essence,
     getSeals: () => seals,
+    getKillsTotal: () => KILL_TYPES.reduce((s, k) => s + (kills[k] || 0), 0),
+    getPerfectBlocks: () => perfectBlocks,
+    getRating: () => rateRun({ won, timeMs: (startedAt ? endedAt - startedAt : 0), perfect: perfectBlocks }),
     getSenseGlow: () => senseGlow,
     isRadarVisible: () => radarVisible,
     getBehaviors: () => behaviors,

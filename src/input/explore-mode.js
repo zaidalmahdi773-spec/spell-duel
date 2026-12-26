@@ -15,6 +15,7 @@ export function createExploreMode({
   let sensor = null, drag = null;
   let lookMode = 'none';
   let over = false, started = false;
+  let currentSeed = seed, simNow = 0, realLast = 0, slowUntil = 0;
 
   function setupLook() {
     stopLook();
@@ -54,8 +55,9 @@ export function createExploreMode({
   function start({ withCamera = true } = {}) {
     unlockAudio();
     stopLook();
-    explore = createExplore({ seed, storage, now: () => performance.now() });
+    explore = createExplore({ seed: currentSeed, storage, now: () => performance.now() });
     explore.start();
+    simNow = 0; realLast = 0; slowUntil = 0;
     if (!radar) radar = createRadar(appEl);
     started = true; over = false;
     setupLook();
@@ -64,10 +66,13 @@ export function createExploreMode({
     return camPromise;
   }
 
+  // «رحلة جديدة»: بذرة جديدة في كل مرة.
   function reset() {
     stopLook();
-    explore = createExplore({ seed, storage, now: () => performance.now() });
+    currentSeed = Math.floor(Math.random() * 900000) + 1000;
+    explore = createExplore({ seed: currentSeed, storage, now: () => performance.now() });
     explore.start();
+    simNow = 0; realLast = 0; slowUntil = 0;
     started = true; over = false;
     setupLook();
   }
@@ -80,7 +85,11 @@ export function createExploreMode({
   function update(now, { hand = null, touch = null, shield = false } = {}) {
     if (!explore) return;
     const rect = appEl.getBoundingClientRect();
-    const cues = explore.update(now, { hand, touch, shield, width: rect.width, height: rect.height }) || [];
+    // إبطاء 350ms بعد قتل الوحش: زمن المحاكاة يتقدم أبطأ بينما الزمن الحقيقي مستمر.
+    const realDt = realLast === 0 ? 0 : Math.max(0, Math.min(120, now - realLast));
+    realLast = now;
+    simNow = simNow === 0 ? now : simNow + realDt * (now < slowUntil ? 0.35 : 1);
+    const cues = explore.update(simNow, { hand, touch, shield, width: rect.width, height: rect.height }) || [];
     handleCues(cues);
     over = explore.isOver();
     if (over && state) state.sessionOver = true;
@@ -112,6 +121,9 @@ export function createExploreMode({
         if (fx) { fx.playSFX('blink', cue.pan || 0); fx.vibrate(30); }
       } else if (cue.type === 'player-hit') {
         if (fx) { fx.flash('hit'); fx.shake(); fx.playSFX('hit'); fx.vibrate(40); }
+      } else if (cue.type === 'kill') {
+        slowUntil = realLast + 350;
+        if (fx) { fx.playSFX('kill'); fx.vibrate([25, 30, 25]); fx.emit({ type: 'kill', enemyType: cue.enemyType }); }
       }
     }
   }
@@ -149,6 +161,11 @@ export function createExploreMode({
       essence: explore.getEssence(),
       combo: 0,
       seals: explore.getSeals(),
+      killsTotal: explore.getKillsTotal(),
+      perfectBlocks: explore.getPerfectBlocks(),
+      rating: explore.getRating(),
+      bestTimeMs: explore.getSave().bestTimeMs,
+      bestEssence: explore.getSave().essence,
       relicChoices: explore.getRelicChoices(),
       relicHoverIndex: explore.getRelicHoverIndex(),
       relicProgress: explore.getRelicProgress(),

@@ -40,6 +40,7 @@ export function createRenderer(canvas, { video = null } = {}) {
   let ripplePending = false;
   let lastShield = null;
   let shatter = null;
+  let lastEnemyPos = { x: 0, y: 0 };
 
   function resize(w, h, dpr) {
     width = w;
@@ -114,6 +115,14 @@ export function createRenderer(canvas, { video = null } = {}) {
           sprite
         });
       }
+      return;
+    }
+    if (event.type === 'kill') {
+      // انفجار جسيمات بلون عنصر الوحش عند موضعه.
+      const colors = { ember: ['#ffd166', '#ff6a1a'], frost: ['#ecfeff', '#67e8f9'], whirl: ['#fef08a', '#38bdf8'], marid: ['#f5d0fe', '#9333ea'] };
+      const [a, b] = colors[event.enemyType] || colors.ember;
+      floats.spawn(lastEnemyPos.x, lastEnemyPos.y, 44, a, b, 300, 6);
+      spawnImpactBurst(pool, 'perfect', lastEnemyPos.x, lastEnemyPos.y);
       return;
     }
     if (event.type === 'impact') {
@@ -333,6 +342,7 @@ export function createRenderer(canvas, { video = null } = {}) {
         drawEntranceSwirl(enemy, p, tSec);
         drawCreature(ctx, { ...shown, y: shown.y + (1 - p) * shown.size * 1.15, size: shown.size * (0.35 + 0.65 * p) }, tSec, { brightness, hurtMs });
       } else {
+        lastEnemyPos = { x: enemy.x, y: enemy.y };
         drawCreature(ctx, shown, tSec, { brightness, hurtMs, alphaMul: 1 - (shown.fade || 0) });
         if (enemy.shield) drawEnemyShield(enemy, tSec);
         drawEnemyHpBar(enemy);

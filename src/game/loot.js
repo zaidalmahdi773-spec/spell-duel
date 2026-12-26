@@ -23,10 +23,9 @@ export function createLoot({ random = Math.random } = {}) {
   function reset() { items = []; nextId = 1; lastT = 0; }
 
   // إسقاط غنائم كائن عند موضعه (nx, ny نسبتان من الشاشة) مع تشتيت بسيط.
-  function drop(enemy, t) {
+  function drop(enemy, t, { spread = 0.05 } = {}) {
     const born = [];
     for (const d of rollDrops(random)) {
-      const spread = 0.05;
       const item = {
         id: nextId++, kind: d.kind, value: d.value,
         nx: Math.min(0.92, Math.max(0.08, enemy.nx + (random() - 0.5) * spread * 2)),
@@ -46,7 +45,7 @@ export function createLoot({ random = Math.random } = {}) {
   // hand/touch = {x, y} بالبكسل أو null. يعيد أحداث loot-pickup و loot-expire.
   function update(t, input = {}) {
     const events = [];
-    const { hand = null, touch = null, width = 1, height = 1, attractAll = false, target = null, mods = {} } = input;
+    const { hand = null, touch = null, width = 1, height = 1, attractAll = false, attractDelayMs = 0, target = null, mods = {} } = input;
     const minSide = Math.min(width, height);
     const radius = minSide * LOOT_RADIUS * (mods.collectRadiusMul || 1);
     const dt = Math.max(0, (t - lastT) / 1000);
@@ -62,7 +61,8 @@ export function createLoot({ random = Math.random } = {}) {
         continue;
       }
       if (attractAll) {
-        // بين الغرف ينجذب تلقائياً نحو اللاعب ثم يُجمع
+        // تتناثر الغنائم لحظة ثم تنجذب نحو اللاعب وتُجمع
+        if (attractDelayMs > 0 && t - item.bornAt < attractDelayMs) continue;
         const dx = tx - item.nx * width, dy = ty - item.ny * height;
         const dist = Math.hypot(dx, dy);
         if (dist <= Math.max(radius, minSide * ATTRACT_SPEED * dt)) {
