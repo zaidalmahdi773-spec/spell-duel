@@ -1,7 +1,7 @@
 // وضعية اليد أمر، لا تحكم مستمر. دوال نقية: الوقت بالمللي ثانية.
 // المدخل gesture هو ناتج createStabilizer على readHand.
-//   victory / horns / three  تفعّل قدرة وتبقى
-//   fist    تلغي القدرة      palm  ترفع الدرع أو تنزله      point  تطلق
+//   victory / horns / three  تفعّل قدرة وتبقى. ما دامت قدرة مسلّحة لا تبدّلها وضعية أخرى
+//   fist    تلغي القدرة (الطريق الوحيد لإلغائها بالإيماءة)      palm  ترفع الدرع أو تنزله      point  تطلق
 
 export const DEFAULT_MAP = {
   horns: 'lightning',   // روك
@@ -12,7 +12,7 @@ export const DEFAULT_MAP = {
 
 export function createAbilityController({
   map = DEFAULT_MAP,
-  armMs = 250, switchMs = 500,
+  armMs = 250,
   cancelMs = 600,      // طويلة لأن اليد المسترخية تشبه القبضة
   palmMs = 300, releaseMs = 400,
   pointMs = 100, repeatMs = 900, castGuardMs = 300,
@@ -65,7 +65,7 @@ export function createAbilityController({
           events.push({ type: 'cancel' });
         }
       } else if (Object.hasOwn(map, pose)) {
-        if (!used && map[pose] !== spell && held >= (spell ? switchMs : armMs)) {
+        if (!used && !spell && held >= armMs) {
           used = true;
           arm(map[pose], t, events);
         }
@@ -83,7 +83,10 @@ export function createAbilityController({
       return events;
     },
 
-    // أزرار الشاشة
+    // اختفت اليد: يبدأ توقيت أي وضعية من جديد، والقدرة المسلّحة تبقى كما هي.
+    handLost() { pose = 'none'; used = false; },
+
+    // أزرار الشاشة (اللمس اختيار متعمد فيبدّل التعويذة)
     select(next, t) {
       const events = [];
       if (!next) return events;

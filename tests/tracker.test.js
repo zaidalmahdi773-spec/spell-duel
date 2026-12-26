@@ -91,3 +91,14 @@ test('النقاط ثلاثية الأبعاد تُقرأ للسبابة نحو 
   assert.equal(processHand(POINT, world, 0).gesture, 'none');
   assert.equal(processHand(POINT, world, 200).gesture, 'point');
 });
+
+test('قبضة عند حافة الصورة لا تلغي القدرة', () => {
+  resetTracker();
+  abilityController.reset();
+  abilityController.select('ice', 0);
+  const FIST = hand([0, 0, 0, 0]);
+  for (let t = 100; t <= 1500; t += 50) processHand(FIST, null, t, { clipped: true });
+  assert.equal(abilityController.spell, 'ice');
+  for (let t = 1600; t <= 2600; t += 50) processHand(FIST, null, t);
+  assert.equal(abilityController.spell, null);
+});
