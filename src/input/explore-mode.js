@@ -108,6 +108,10 @@ export function createExploreMode({
         if (fx) fx.toast(cue.text, cue.ms || 2200);
       } else if (cue.type === 'vibrate') {
         if (fx) fx.vibrate(cue.pattern || 20);
+      } else if (cue.type === 'enemy-jump') {
+        if (fx) { fx.playSFX('blink', cue.pan || 0); fx.vibrate(30); }
+      } else if (cue.type === 'player-hit') {
+        if (fx) { fx.flash('hit'); fx.shake(); fx.playSFX('hit'); fx.vibrate(40); }
       }
     }
   }

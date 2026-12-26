@@ -31,7 +31,8 @@ const SOUNDS = {
   'loot-1': ['sine', 660, 880, 0.12, 0.16],
   'loot-2': ['sine', 880, 1180, 0.12, 0.16],
   'loot-3': ['sine', 1180, 1560, 0.12, 0.16],
-  absorb: ['triangle', 900, 500, 0.1, 0.14]
+  absorb: ['triangle', 900, 500, 0.1, 0.14],
+  blast: ['sawtooth', 520, 110, 0.16, 0.3]
 };
 
 export function unlockAudio() {

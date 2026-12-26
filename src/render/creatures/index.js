@@ -25,7 +25,7 @@ export function creatureRgb(enemy) {
 }
 
 // brightness = متوسط سطوع الفيديو (0..1)؛ المتغير يُحسب من motion.js.
-export function drawCreature(ctx, enemy, time, { brightness = null, hurtMs = null } = {}) {
+export function drawCreature(ctx, enemy, time, { brightness = null, hurtMs = null, alphaMul = 1 } = {}) {
   if (!ctx || !enemy) return;
   const { type, x, y, size } = enemy;
   const image = images[type];
@@ -34,6 +34,6 @@ export function drawCreature(ctx, enemy, time, { brightness = null, hurtMs = nul
   const dark = brightness === null ? 0 : shadeAlpha(brightness);
   drawSpriteCreature(ctx, {
     image, x, y, size: size * IMAGE_SCALE, time,
-    state: enemy.state || 'idle', progress: enemy.progress || 0, rgb, dark, hurtMs
+    state: enemy.state || 'idle', progress: enemy.progress || 0, rgb, dark, hurtMs, alphaMul
   });
 }

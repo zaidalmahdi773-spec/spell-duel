@@ -106,10 +106,11 @@ function drawShatter(ctx, { x, y, size, progress, rgb, time }) {
 
 export function drawSpriteCreature(ctx, {
   image, x, y, size, time, state = 'idle', progress = 0, rgb = '255,150,40',
-  dark = 0, hurtMs = null,
+  dark = 0, hurtMs = null, alphaMul = 1,
 }) {
   if (!image || !image.width) return;
-  const alpha = state === 'spawn' ? progress : state === 'dying' ? 1 - progress : 1;
+  const baseAlpha = state === 'spawn' ? progress : state === 'dying' ? 1 - progress : 1;
+  const alpha = baseAlpha * Math.max(0, Math.min(1, alphaMul));
   if (alpha <= 0.01 && state !== 'dying') return;
 
   const charge = state === 'windup' ? progress : 0;

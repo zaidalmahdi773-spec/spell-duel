@@ -223,9 +223,17 @@ test('رحلة كاملة للفوز بالاكتشاف بلا DOM: ثلاثة �
       const shots = enc ? enc.getShots() : [];
       const shield = shots.some((s) => s.progress > 0.85);
       const entity = ex.getEngaged();
-      const enemies = enemiesForEntity({
-        encounter: enc, entity, heading: ex.getHeading(), width: W, height: H, minSide: Math.min(W, H), time: clock
-      }).filter((e) => e.onScreen && e.hpRatio > 0 && e.state !== 'dying');
+      const project = () => enemiesForEntity({
+        encounter: enc, entity, heading: ex.getHeading(), width: W, height: H,
+        minSide: Math.min(W, H), time: clock, behaviors: ex.getBehaviors()
+      });
+      const alive = (xs) => xs.filter((e) => e.onScreen && e.hpRatio > 0 && e.state !== 'dying');
+      let enemies = alive(project());
+      if (enemies.length === 0) {
+        // اللاعب الحقيقي يستدير نحو الوحش بعد قفزته.
+        const target = project().find((e) => e.hpRatio > 0 && e.state !== 'dying');
+        if (target) { ex.setHeading(target.yaw, target.pitch); enemies = alive(project()); }
+      }
       if (enemies.length > 0) {
         const e = enemies[0];
         const spell = phase === 'boss' ? BOSS_WEAK[enc.getBoss().element] : WEAK[e.type];

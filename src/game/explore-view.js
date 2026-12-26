@@ -1,6 +1,7 @@
 // إسقاط عالم الاستكشاف على الشاشة بنفس عناصر frame الحالية (enemies/props/loot/markers). دوال نقية.
 import { project, angleDelta } from '../core/orientation.js';
 import { rewardVisible } from './sense.js';
+import { jumpFade } from './behaviors.js';
 
 const RAD = Math.PI / 180;
 const multiply = (a, b) => ({
@@ -62,20 +63,23 @@ export function facingEnemies(enemies) {
 
 // أعداء الاشتباك من encounter إلى إحداثيات العالم ثم إلى الشاشة. الكائن قد يكون خارج الشاشة.
 // معامل yaw/pitch = 24 يبقي الكائن داخل الشاشة أثناء القتال (كان 40 يدفعه للحافة).
-export function enemiesForEntity({ encounter, entity, heading, width, height, minSide, time }) {
+export function enemiesForEntity({ encounter, entity, heading, width, height, minSide, time, behaviors = null }) {
   if (!encounter) return [];
   const list = encounter.getEnemies(time);
   const out = [];
   for (const e of list) {
-    const yaw = entity.yaw + (e.nx - 0.5) * 24;
+    const b = behaviors ? (typeof behaviors.get === 'function' ? behaviors.get(e.id) : behaviors[e.id]) : null;
+    // إزاحة السلوك (قفزة/انتقال) تضاف إلى اتجاه الكيان في العالم.
+    const yaw = entity.yaw + (e.nx - 0.5) * 24 + (b ? b.yawOffset : 0);
     const pitch = entity.pitch + (0.5 - e.ny) * 24;
     const p = projectHeading(heading, yaw, pitch, width, height);
     const dist = Math.hypot(p.x - width / 2, p.y - height / 2);
     out.push({
       id: e.id, type: e.type, x: p.x, y: p.y, yaw, pitch,
-      size: worldSize(e.sizeRatio, minSide, dist, true),
+      size: worldSize(e.sizeRatio, minSide, dist, true) * (b ? b.scale : 1),
       state: e.state, progress: e.progress, element: e.element, hpRatio: e.hpRatio,
-      front: p.front, onScreen: p.front && p.onScreen, entrance: true
+      front: p.front, onScreen: p.front && p.onScreen, entrance: true,
+      shield: !!(b && b.shieldUp), fade: b ? jumpFade(b, time) : 0
     });
   }
   return out;
@@ -90,7 +94,10 @@ export function exploreFrame({ explore, heading, width, height, time, armed, equ
   const encounter = explore.getEncounter();
   const inCombat = phase === 'engaged' || phase === 'boss';
   const enemies = inCombat && entity && encounter
-    ? enemiesForEntity({ encounter, entity, heading, width, height, minSide: Math.min(width, height), time })
+    ? enemiesForEntity({
+      encounter, entity, heading, width, height, minSide: Math.min(width, height),
+      time: time * 1000, behaviors: explore.getBehaviors()
+    })
     : [];
   // أثناء المسح تظهر الوحوش غير المشتبكة ككائنات بعيدة.
   if (!inCombat) {
@@ -120,6 +127,6 @@ export function exploreFrame({ explore, heading, width, height, time, armed, equ
     time, hand: landmarks ? { points: landmarks, gesture: equipped || 'none', charge: 0 } : null,
     shield, projectiles, armed, showSkeleton, target: null,
     enemies, loot: loot.map((it) => ({ ...it })), props: explore.getProps(width, height), markers, reticle,
-    senseGlow: explore.getSenseGlow()
+    senseGlow: explore.getSenseGlow(), alerts: explore.getAlerts(time * 1000)
   };
 }

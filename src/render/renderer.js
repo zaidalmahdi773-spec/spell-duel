@@ -220,6 +220,52 @@ export function createRenderer(canvas, { video = null } = {}) {
     ctx.restore();
   }
 
+  // توهج حافة من جهة حدث (قفز وحش أو هجمة من خارج الشاشة).
+  function drawAlerts(alerts, tSec) {
+    if (!Array.isArray(alerts)) return;
+    for (const a of alerts) {
+      if (!a || !(a.alpha > 0.01)) continue;
+      const right = a.pan >= 0;
+      const rgb = a.kind === 'attack' ? '239,68,68' : '147,197,253';
+      const pulse = a.kind === 'attack' ? 0.8 + 0.2 * Math.sin(tSec * 12) : 1;
+      const alpha = Math.min(1, a.alpha) * 0.55 * pulse;
+      const cx = right ? width : 0;
+      const r = Math.max(width * 0.6, height * 0.32);
+      const g = ctx.createRadialGradient(cx, height * 0.45, 0, cx, height * 0.45, r);
+      g.addColorStop(0, `rgba(${rgb},${alpha.toFixed(3)})`);
+      g.addColorStop(0.6, `rgba(${rgb},${(alpha * 0.3).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save();
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+  }
+
+  // درع صَقِيع الجليدي حول الوحش.
+  function drawEnemyShield(enemy, tSec) {
+    const r = enemy.size * 1.25 * IMAGE_SCALE * 0.62;
+    ctx.save();
+    ctx.translate(enemy.x, enemy.y);
+    const g = ctx.createRadialGradient(0, 0, r * 0.55, 0, 0, r);
+    g.addColorStop(0, 'rgba(103,232,249,0.05)');
+    g.addColorStop(0.8, 'rgba(103,232,249,0.22)');
+    g.addColorStop(1, 'rgba(224,242,254,0.75)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 3 * i + Math.PI / 6;
+      const px = Math.cos(a) * r, py = Math.sin(a) * r * 0.95;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = `rgba(165,243,252,${(0.7 + 0.25 * Math.sin(tSec * 4)).toFixed(3)})`;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawEnemyHpBar(enemy) {
     if (!enemy || enemy.hpRatio === undefined) return;
     const w = Math.max(28, enemy.size * 1.3);
@@ -287,7 +333,8 @@ export function createRenderer(canvas, { video = null } = {}) {
         drawEntranceSwirl(enemy, p, tSec);
         drawCreature(ctx, { ...shown, y: shown.y + (1 - p) * shown.size * 1.15, size: shown.size * (0.35 + 0.65 * p) }, tSec, { brightness, hurtMs });
       } else {
-        drawCreature(ctx, shown, tSec, { brightness, hurtMs });
+        drawCreature(ctx, shown, tSec, { brightness, hurtMs, alphaMul: 1 - (shown.fade || 0) });
+        if (enemy.shield) drawEnemyShield(enemy, tSec);
         drawEnemyHpBar(enemy);
       }
     }
@@ -318,6 +365,7 @@ export function createRenderer(canvas, { video = null } = {}) {
 
     drawShieldLayer(frame, tSec, dt);
     drawSenseGlow(frame.senseGlow, tSec);
+    drawAlerts(frame.alerts, tSec);
 
     trails.prune(frame.projectiles);
     for (const p of frame.projectiles) {

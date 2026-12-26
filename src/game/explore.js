@@ -14,6 +14,7 @@ import {
   senseCue, hiddenRewardCue, radarState, SENSE_VIBE_DEG, CHIME_MS, FIRST_RUN_MESSAGES
 } from './sense.js';
 import { ENTRANCE_MS, ENTRANCE_NAME_MS, MIN_ATTACK_WARNING_MS, entranceLine } from './entrance.js';
+import { createBehavior, stepBehavior, behaviorHit } from './behaviors.js';
 
 export const FOCUS_DEG = 25;        // زاوية الاشتباك حول المركز
 export const FOCUS_HOLD_MS = 800;   // مدة البقاء قبل بدء الاشتباك
@@ -25,6 +26,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
   let world, player, mods, owned, essence, kills, seals, phase;
   let encounter, puzzle, loot, shots, picker, choices, focused, focusSince, startedAt, endedAt, over, won, lastT, nextShotId, save, size;
   let lastProgressAt, radarShownAt, radarVisible, nextBeatAt, nextChimeAt, senseGlow, cues, outCues, firstRun, tutorialStep, entrance;
+  let behaviors, alerts, behaviorLastT;
   const heading = { yaw: 0, pitch: 0 };
   const hover = new Map();   // id عنصر → بداية تثبيت اليد عليه
 
@@ -37,6 +39,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     startedAt = 0; endedAt = 0; over = false; won = false; lastT = null; nextShotId = 1;
     lastProgressAt = 0; radarShownAt = null; radarVisible = false; nextBeatAt = 0; nextChimeAt = 0;
     senseGlow = null; cues = []; outCues = []; tutorialStep = 0; entrance = null;
+    behaviors = new Map(); alerts = []; behaviorLastT = null;
     firstRun = false;
     try { firstRun = !!storage && storage.getItem(TUTORIAL_KEY) !== '1'; } catch { firstRun = false; }
     hover.clear();
@@ -107,6 +110,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
         random, mods, waves: [[type]], spawnMs: ENTRANCE_MS, minWindupMs: MIN_ATTACK_WARNING_MS
       });
       entity.state = 'engaged'; phase = isBoss ? 'boss' : 'engaged';
+      behaviors.clear(); alerts = []; behaviorLastT = null;
       const first = encounter.getEnemies(t)[0];
       entrance = { until: t + ENTRANCE_MS, line: entranceLine(type, first ? first.element : null) };
       outCues.push({ type: 'sfx', name: 'roar' });
@@ -126,8 +130,9 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     if (!tryCast(player, spell, t)) return [];
     const { width, height } = size;
     const entity = focused;
-    const visible = enemiesForEntity({ encounter, entity, heading, width, height, minSide: Math.min(width, height), time: t })
-      .filter((e) => e.onScreen && e.hpRatio > 0 && e.state !== 'dying');
+    const visible = enemiesForEntity({
+      encounter, entity, heading, width, height, minSide: Math.min(width, height), time: t, behaviors
+    }).filter((e) => e.onScreen && e.hpRatio > 0 && e.state !== 'dying');
     const path = shotPath(aim, visible, width, height);
     shots.push({
       id: nextShotId++, spell, targetId: path.targetId, miss: path.miss,
@@ -156,6 +161,44 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     }
     if (inCombatPhase()) return combatCast(id, aim, t);
     return [];
+  }
+
+  // سلوكيات الوحوش: قفز عند 66%/33%، اقتراب قَبَس، انتقال زَوبَعة، ودرع صَقِيع.
+  function stepBehaviors(t, out) {
+    if (!encounter) return;
+    const dtMs = behaviorLastT === null ? 0 : Math.max(0, t - behaviorLastT);
+    behaviorLastT = t;
+    for (const e of encounter.getEnemies(t)) {
+      if (e.hp <= 0 || e.state === 'dying') continue;
+      let b = behaviors.get(e.id);
+      if (!b) { b = createBehavior(e.type, { random }); behaviors.set(e.id, b); }
+      for (const ev of stepBehavior(b, { t, dtMs, hpRatio: e.hpRatio, element: e.element })) {
+        if (ev.type === 'enemy-reach') {
+          player.hp = Math.max(0, player.hp - ev.damage);
+          out.push({ type: 'player-hit', damage: ev.damage });
+          if (player.hp <= 0) { finish(false); return; }
+        } else if (ev.type === 'enemy-jump') {
+          encounter.holdAttack(e.id, ev.until);
+          alerts.push({ kind: 'jump', pan: ev.side, until: t + 1000 });
+          out.push({ type: 'enemy-jump', side: ev.side, pan: ev.side });
+        } else if (ev.type === 'enemy-blink') {
+          alerts.push({ kind: 'jump', pan: Math.sign(ev.deg), until: t + 700 });
+          out.push({ type: 'sfx', name: 'blink', pan: Math.sign(ev.deg) });
+        }
+      }
+    }
+  }
+
+  // يعيد true إن امتص درع صَقِيع الإصابة (فلا تصل إلى العدو).
+  function absorbHit(id, spell, t, out) {
+    const b = behaviors.get(id);
+    if (!b) return false;
+    const e = encounter.getEnemies(t).find((x) => x.id === id);
+    const res = behaviorHit(b, { spell, element: e ? e.element : null, t });
+    if (res.shieldBroke) out.push({ type: 'sfx', name: 'blast' });
+    if (!res.absorbed) return false;
+    out.push({ type: 'sfx', name: 'absorb' });
+    return true;
   }
 
   function dropLoot(ev) {
@@ -299,16 +342,20 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
         entrance = null;
       }
       handleEvents(encounter.update(t, player), t);
-      if (over || phase !== 'engaged' && phase !== 'boss') return;
+      if (over || phase !== 'engaged' && phase !== 'boss') return outCues;
+      if (!entrance) stepBehaviors(t, outCues);
+      if (over) return outCues;
       for (let i = shots.length - 1; i >= 0; i--) {
         const p = shots[i];
         p.progress = Math.min(1, (t - p.startAt) / p.travelMs);
         if (p.progress < 1) continue;
         shots.splice(i, 1);
         if (p.miss) { encounter.miss(); continue; }
+        if (absorbHit(p.targetId, p.spell, t, outCues)) continue;
         handleEvents(encounter.hitEnemy(p.targetId, p.spell, t), t);
-        if (over || (phase !== 'engaged' && phase !== 'boss')) return;
+        if (over || (phase !== 'engaged' && phase !== 'boss')) return outCues;
       }
+      alerts = alerts.filter((a) => a.until > t);
     }
 
     const lootInput = { hand, touch, width, height, mods, attractAll: phase === 'looting' };
@@ -348,6 +395,9 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     getSeals: () => seals,
     getSenseGlow: () => senseGlow,
     isRadarVisible: () => radarVisible,
+    getBehaviors: () => behaviors,
+    getAlerts: (t) => alerts.filter((a) => a.until > t)
+      .map((a) => ({ kind: a.kind, pan: a.pan, alpha: Math.min(1, (a.until - t) / 300) })),
     getKills: () => ({ ...kills }),
     getSave: () => save,
     getElapsedMs: () => (startedAt ? (over ? endedAt : (lastT ?? now())) - startedAt : 0),

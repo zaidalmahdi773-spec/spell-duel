@@ -147,6 +147,15 @@ export function createEncounter({ random = Math.random, mods = {}, waves = WAVES
     events.push({ type: 'enemy-death', id: e.id, enemyType: e.def.type });
   }
 
+  // يمنع هجوم كائن حتى وقت محدد (يستخدمه وضع الاستكشاف بعد قفز الوحش).
+  function holdAttack(id, until) {
+    const e = enemies.find((x) => x.id === id);
+    if (!e || e.hp <= 0) return;
+    e.pendingSpell = null;
+    if (e.state === 'windup') { e.state = 'idle'; e.stateStart = lastT ?? 0; e.stateDur = intervalFor(e); }
+    e.nextAttackAt = Math.max(e.nextAttackAt, until + intervalFor(e));
+  }
+
   // إصابة كائن بطلقة اللاعب. تعيد أحداث enemy-hit / enemy-death / windup-cut / combo.
   function hitEnemy(id, spell, t) {
     const events = [];
@@ -261,6 +270,7 @@ export function createEncounter({ random = Math.random, mods = {}, waves = WAVES
     reset,
     update,
     hitEnemy,
+    holdAttack,
     miss,
     setMods,
     getCombo: () => combo.count,
