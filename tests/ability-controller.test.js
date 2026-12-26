@@ -74,3 +74,23 @@ test('السبابة الممدودة نحو العمق تُقرأ من النق
   });
   assert.equal(readHand(pts).gesture, 'point');
 });
+
+test('التعويذة المسلّحة لا تبدّلها وضعية أخرى، وبعد القبضة تُختار غيرها', () => {
+  const c = createAbilityController();
+  play(c, 'horns', 0, 400);
+  assert.deepEqual(play(c, 'victory', 500, 2000), []);
+  assert.deepEqual(play(c, 'three', 2100, 3500), []);
+  assert.equal(c.spell, 'lightning');
+  play(c, 'fist', 3600, 4400);
+  assert.equal(c.spell, null);
+  assert.deepEqual(play(c, 'victory', 4500, 4900), ['arm:ice']);
+});
+
+test('اختفاء اليد لا يُكمل توقيت القبضة', () => {
+  const c = createAbilityController();
+  play(c, 'horns', 0, 400);
+  play(c, 'fist', 500, 700);
+  c.handLost();
+  assert.deepEqual(play(c, 'fist', 2000, 2400), []);
+  assert.equal(c.spell, 'lightning');
+});

@@ -72,13 +72,16 @@ export function smoothLandmarks(raw) {
 // منطق الإطار الواحد: نقاط اليد بالبكسل + النقاط ثلاثية الأبعاد → إشارة مثبتة → أحداث القدرة.
 // readHand تقرأ worldLandmarks كي تُعرف السبابة نحو العمق، وaimFromPoints تقرأ نقاط الشاشة.
 // points = null تعني اختفاء اليد، فتُصفَّر حالة المثبّت والتنعيم ولا تُستدعى controller.reset().
-export function processHand(points, worldLandmarks, t) {
+export function processHand(points, worldLandmarks, t, { clipped = false } = {}) {
   if (!points) {
     resetTracker();
+    abilityController.handLost();
     return { points: null, gesture: 'none', events: [], aim: null };
   }
   const raw = readHand(worldLandmarks || points);
-  const gesture = stabilizer.update(raw.gesture, t);
+  // يد خارجة من حافة الصورة تُقرأ أصابعها منطوية؛ لا تُحسب قبضة
+  const pose = clipped && raw.gesture === 'fist' ? 'none' : raw.gesture;
+  const gesture = stabilizer.update(pose, t);
   const aim = aimFromPoints(points);
   const events = abilityController.update({ gesture, t });
   return { points, gesture, events, aim };
@@ -86,9 +89,16 @@ export function processHand(points, worldLandmarks, t) {
 
 // إطار كامل من نقاط MediaPipe (0..1): تنعيم نقاط الشاشة ثم تحويلها إلى بكسلات،
 // وworldLandmarks تُمرَّر كما هي إلى readHand.
+// مفاصل الأصابع وأطرافها (دون الرسغ، فالذراع تدخل عادة من أسفل الصورة)
+const FINGER_POINTS = [5, 8, 9, 12, 13, 16, 17, 20];
+const EDGE = 0.03;
+export function isClipped(raw) {
+  return FINGER_POINTS.some((i) => raw[i].x < EDGE || raw[i].x > 1 - EDGE || raw[i].y < EDGE || raw[i].y > 1 - EDGE);
+}
+
 export function trackHand(rawLandmarks, worldLandmarks, t, dims) {
   const map = createCoverMapper(dims);
   const smoothed = smoothLandmarks(rawLandmarks);
   const points = smoothed.map(map);
-  return processHand(points, worldLandmarks, t);
+  return processHand(points, worldLandmarks, t, { clipped: isClipped(rawLandmarks) });
 }

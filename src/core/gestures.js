@@ -19,9 +19,15 @@ const POSES = {
   '1001': 'horns',
 };
 
+const FINGERS = [[5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]];
+
 export function readHand(pts) {
-  const key = [[5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]]
+  const key = FINGERS
     .map(([a, b, c]) => (extended(pts, a, b, c) ? 1 : 0)).join('');
+  // القبضة تلغي التعويذة، فتُشترط أصابع منطوية فعلاً لا يد مسترخية أو مقروءة جزئياً
+  if (key === '0000' && !FINGERS.every(([, pip, tip]) => dist(pts[tip], pts[0]) < dist(pts[pip], pts[0]))) {
+    return { gesture: 'none' };
+  }
   return { gesture: POSES[key] || 'none' };
 }
 

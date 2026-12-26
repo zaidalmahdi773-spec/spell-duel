@@ -11,7 +11,7 @@ import { drawArcane } from './fx/arcane.js';
 import { drawShield } from './fx/shield.js';
 import { drawAura } from './fx/aura.js';
 import { drawImpact, spawnImpactBurst } from './fx/impacts.js';
-import { drawCreature } from './creatures/index.js';
+import { drawCreature, creatureTop } from './creatures/index.js';
 import { drawLoot, drawProps } from './items.js';
 
 const SPELL_DRAW = { fire: drawFire, lightning: drawLightning, ice: drawIce, arcane: drawArcane };
@@ -125,7 +125,7 @@ export function createRenderer(canvas) {
     const w = Math.max(28, enemy.size * 1.3);
     const h = 5;
     const x = enemy.x - w / 2;
-    const y = enemy.y - enemy.size * 1.35 - 8;
+    const y = enemy.y - creatureTop(enemy) - 8;
     ctx.save();
     ctx.globalAlpha = enemy.state === 'dying' ? Math.max(0, 1 - enemy.progress) : 1;
     ctx.fillStyle = 'rgba(10, 8, 20, 0.65)';

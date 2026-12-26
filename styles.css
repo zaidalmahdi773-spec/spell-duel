@@ -1006,6 +1006,7 @@ button.btn.hunt {
 .tutorial-overlay.hidden {
   opacity: 0;
   pointer-events: none;
+  visibility: hidden; /* .tutorial-card لها pointer-events:auto وكانت تحجب شريط التعاويذ وهي مخفية */
 }
 
 .tutorial-card {

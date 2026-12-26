@@ -74,6 +74,8 @@ function handleAbilityEvents(events, t, aim) {
   for (const ev of events) {
     if (ev.type === 'arm') {
       hud.toast(`تم اختيار: ${SPELLS[ev.spell].icon} ${SPELLS[ev.spell].name}`, 1400);
+    } else if (ev.type === 'cancel') {
+      hud.toast('أُلغيت التعويذة', 1100);
     } else if (ev.type === 'shield-on') {
       if (inHunt() && hunt.getPhase() !== 'combat') { abilityController.dropShield(); continue; }
       const player = activePlayer();
@@ -165,6 +167,7 @@ hud.on('host', async () => {
   mode = 'duel';
   wasRoundOver = false;
   abilityController.reset();
+  if (!camera.isActive()) await camera.startCamera();
   await session.connect('host');
 });
 hud.on('join', async (code) => {
@@ -172,6 +175,7 @@ hud.on('join', async (code) => {
   mode = 'duel';
   wasRoundOver = false;
   abilityController.reset();
+  if (!camera.isActive()) await camera.startCamera();
   await session.connect('join', code);
 });
 hud.on('start-camera', async () => {
@@ -191,7 +195,12 @@ hud.on('start-demo', () => {
   setStatus('وضع المحاكاة — اختر تعويذة واضغط على الشاشة', 'live');
   hud.toast('اضغط أي تعويذة بالأسفل، ثم وجّه السبابة نحو الهدف أو المس الشاشة للإطلاق', 2600);
 });
-hud.on('start-hunt', () => startHunt());
+// الكاميرا تُفتح قبل بدء الرحلة كي لا تهاجم الكائنات أثناء طلب الإذن وتحميل النموذج.
+hud.on('start-hunt', async () => {
+  unlockAudio();
+  if (!camera.isActive()) await camera.startCamera();
+  startHunt();
+});
 hud.on('pick-relic', (id) => { hunt.pickRelic(id, performance.now()); });
 hud.on('select-spell', (sp) => {
   unlockAudio();
