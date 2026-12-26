@@ -383,5 +383,29 @@
   </div>
   <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
   <script type="module" src="./src/main.js"></script>
+  <script>
+    // فتح الملف من القرص (file://) يمنع تحميل ملفات الوحدات والكاميرا، فنعرض رسالة ورابطًا بدل صفحة فارغة.
+    (function () {
+      if (location.protocol !== 'file:') return;
+      var box = document.createElement('section');
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('dir', 'rtl');
+      box.style.cssText = 'position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;' +
+        'background:#0b0f19;color:#e8eefc;font-family:Tahoma,"Segoe UI",Arial,sans-serif;text-align:center';
+      box.innerHTML = '<div style="max-width:34rem">' +
+        '<h1 style="margin:0 0 12px;font-size:1.5rem">افتح اللعبة من الرابط</h1>' +
+        '<p style="margin:0 0 20px;line-height:1.8;color:#b9c6e0">' +
+        'فتح الملف من الجهاز يمنع المتصفح من تحميل ملفات اللعبة، ويمنع الكاميرا. ' +
+        'استخدم الرابط التالي في المتصفح:</p>' +
+        '<p style="margin:0 0 20px"><a style="color:#8ec5ff;word-break:break-all" ' +
+        'href="https://raw.githack.com/zaidalmahdi773-spec/spell-duel/main/index.html">' +
+        'https://raw.githack.com/zaidalmahdi773-spec/spell-duel/main/index.html</a></p>' +
+        '<a style="display:inline-block;padding:12px 28px;border-radius:10px;background:#2563eb;' +
+        'color:#fff;text-decoration:none;font-weight:700" ' +
+        'href="https://raw.githack.com/zaidalmahdi773-spec/spell-duel/main/index.html">شغّل اللعبة</a>' +
+        '</div>';
+      document.body.appendChild(box);
+    })();
+  </script>
 </body>
 </html>
