@@ -2,6 +2,16 @@
 export const ELEMENTS = ['fire', 'ice', 'lightning'];
 export const PUZZLE_KINDS = ['chest', 'runes', 'braziers'];
 export const PUZZLE_REWARD = { essence: 1, relic: true };
+export const PUZZLE_HINTS = {
+  chest: 'أطلق على الصندوق التعويذة بلون قفله',
+  runes: 'أطلق التعويذات بترتيب الأحجار المضيئة',
+  braziers: 'أشعل المواقد بترتيب النقاط، بعنصر لون كل حلقة'
+};
+
+// سطر تعليمات واحد لكل أحجية أو صندوق يظهر عند الاشتباك.
+export function puzzleHint(kind) {
+  return PUZZLE_HINTS[kind] || '';
+}
 
 const pick = (random, list) => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
 

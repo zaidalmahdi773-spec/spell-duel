@@ -1,7 +1,7 @@
 // وضع الاستكشاف: مسح → اشتباك → غنائم → مسح، ثم بوابة المارد → نهاية. دوال بلا DOM، الوقت والعشوائية يُمرَّران.
 import { createWorld, SEALS_NEEDED } from './world.js';
 import { createEncounter } from './encounter.js';
-import { createPuzzle } from './puzzles.js';
+import { createPuzzle, puzzleHint } from './puzzles.js';
 import { createLoot, HOVER_COLLECT_MS, LOOT_RADIUS } from './loot.js';
 import { createDuelist, tick, tryCast, setShield, MAX_HP, MAX_MANA } from './rules.js';
 import { SPELLS } from './spells.js';
@@ -127,6 +127,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     else if (entity.kind === 'chest') puzzle = createPuzzle('chest', { random });
     entity.state = 'engaged';
     phase = 'engaged';
+    outCues.push({ type: 'toast', text: puzzleHint(puzzle.kind), ms: 4000 });
   }
 
   // Cast أثناء الاشتباك: الأعداء خارج الشاشة لا يُصابون، لكنهم يهاجمون بعد تحذير.
