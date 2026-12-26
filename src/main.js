@@ -39,7 +39,7 @@ const fx = {
   flash: (kind) => hud.flash(kind),
   shake: () => hud.shake(),
   toast: (msg, ms) => hud.toast(msg, ms),
-  playSFX: (type) => playSFX(type, muted),
+  playSFX: (type, pan) => playSFX(type, muted, pan),
   vibrate: (pattern) => { if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(pattern); },
   getSize: () => ({ width, height })
 };
@@ -57,7 +57,7 @@ const combat = createCombat({ state, ...fx, now: () => performance.now() });
 const session = createDuelSession({ state, local: LOCAL, ...fx, onConnection: () => {} });
 const hunt = createHunt({ ...fx, now: () => performance.now(), storage });
 const explore = createExploreMode({
-  hud, camera, canvas, appEl, storage, state, abilityController, playSFX, unlockAudio, params, seed: SEED, onStatus: setStatus
+  hud, camera, canvas, appEl, storage, state, abilityController, playSFX, unlockAudio, params, seed: SEED, onStatus: setStatus, fx
 });
 function inDuel() { return mode === 'duel' && session.isActive(); }
 function inHunt() { return mode === 'hunt'; }

@@ -8,7 +8,7 @@ import {
 } from './orientation-sensor.js';
 
 export function createExploreMode({
-  camera, canvas, appEl, storage, state, abilityController, playSFX, unlockAudio, params, seed = 1, onStatus, onToast
+  camera, canvas, appEl, storage, state, abilityController, playSFX, unlockAudio, params, seed = 1, onStatus, onToast, fx
 }) {
   let explore = null;
   let radar = null;
@@ -80,20 +80,35 @@ export function createExploreMode({
   function update(now, { hand = null, touch = null, shield = false } = {}) {
     if (!explore) return;
     const rect = appEl.getBoundingClientRect();
-    explore.update(now, { hand, touch, shield, width: rect.width, height: rect.height });
+    const cues = explore.update(now, { hand, touch, shield, width: rect.width, height: rect.height }) || [];
+    handleCues(cues);
     over = explore.isOver();
     if (over && state) state.sessionOver = true;
     if (radar) {
       radar.update({
         entities: explore.getEntities(), yaw: explore.getHeading().yaw, seals: explore.getSeals(),
-        over, width: rect.width, height: rect.height
+        over, show: explore.isRadarVisible()
       });
+    }
+  }
+
+  // إشارات الاستكشاف: نبضة التوجيه ورنة المكافأة ورسائل أول رحلة.
+  function handleCues(cues) {
+    for (const cue of cues) {
+      if (cue.type === 'sense-beat') {
+        if (fx) { fx.playSFX('pulse', cue.pan); if (cue.vibrate) fx.vibrate(18); }
+        else playSFX('pulse');
+      } else if (cue.type === 'sense-chime') {
+        if (fx) fx.playSFX('chime', cue.pan); else playSFX('chime');
+      } else if (cue.type === 'tutorial') {
+        if (fx) fx.toast(cue.text, 2400); else if (onToast) onToast(cue.text, 2400);
+      }
     }
   }
 
   function shoot(spell, aim) {
     if (!explore || explore.isOver()) return [];
-    const events = explore.castSpell(spell, { aim });
+    const events = explore.castSpell(spell, { aim }) || [];
     if (events.some((e) => e.type === 'puzzle-solved')) playSFX('shield');
     else if (explore.isInCombat()) playSFX(spell);
     return events;

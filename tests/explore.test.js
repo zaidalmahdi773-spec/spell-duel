@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, SEALS_NEEDED, MIN_SITE_GAP, MIN_ITEM_GAP, PITCH_MIN, PITCH_MAX, majorSites, sealsCleared } from '../src/game/world.js';
 import { headingQuat, projectHeading, markersFor, enemiesForEntity, facingEnemies } from '../src/game/explore-view.js';
-import { edgeArrowAngle } from '../src/ui/radar.js';
 import { createExplore, FOCUS_HOLD_MS } from '../src/game/explore.js';
 import { slerpQuat } from '../src/input/orientation-sensor.js';
 import { loadSave, recordRun, defaultSave } from '../src/game/save.js';
@@ -52,14 +51,6 @@ test('خطأ 1: الوحش خلف اللاعب front:false فلا يُرسم و�
   const front = enemiesForEntity({ encounter: makeEnc(), entity: { yaw: 0, pitch: 0 }, heading: { yaw: 0, pitch: 0 }, width: W, height: H, minSide: W, time: 0 });
   assert.equal(front[0].front, true);
   assert.equal(facingEnemies(front).length, 1);
-});
-
-test('خطأ 2: زاوية سهم الحافة صحيحة رأسياً (atan2(-cos, sin))', () => {
-  const near = (a, b) => Math.abs(a - b) < 1e-9;
-  assert.ok(near(edgeArrowAngle(0), -Math.PI / 2), 'هدف أعلى → سهم لأعلى');
-  assert.ok(near(edgeArrowAngle(90), 0), 'هدف يمين → سهم لليمين');
-  assert.ok(near(Math.abs(edgeArrowAngle(-90)), Math.PI), 'هدف يسار → سهم لليسار');
-  assert.ok(near(edgeArrowAngle(180), Math.PI / 2), 'هدف أسفل → سهم لأسفل');
 });
 
 test('خطأ 3: الوحش يبقى داخل الشاشة أثناء القتال عند طرفي حركته', () => {

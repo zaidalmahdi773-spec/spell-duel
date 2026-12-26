@@ -167,6 +167,26 @@ export function createRenderer(canvas, { video = null } = {}) {
     return { x, y, r: r ?? 26 };
   }
 
+  // توهج ناعم على حافة الشاشة من جهة الهدف (نبض التوجيه).
+  function drawSenseGlow(sense, tSec) {
+    if (!sense || sense.intensity <= 0.01) return;
+    const right = sense.pan >= 0;
+    const k = Math.max(0.25, Math.abs(sense.pan));
+    const pulse = 0.85 + 0.15 * Math.sin(tSec * 4);
+    const alpha = Math.min(1, sense.intensity) * 0.4 * k * pulse;
+    const cx = right ? width : 0;
+    const cy = height * 0.5;
+    const r = Math.max(width * 0.55, height * 0.3);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, `rgba(253, 230, 138, ${alpha.toFixed(3)})`);
+    g.addColorStop(0.55, `rgba(147, 197, 253, ${(alpha * 0.4).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
   function drawEnemyHpBar(enemy) {
     if (!enemy || enemy.hpRatio === undefined) return;
     const w = Math.max(28, enemy.size * 1.3);
@@ -255,6 +275,7 @@ export function createRenderer(canvas, { video = null } = {}) {
     }
 
     drawShieldLayer(frame, tSec, dt);
+    drawSenseGlow(frame.senseGlow, tSec);
 
     trails.prune(frame.projectiles);
     for (const p of frame.projectiles) {

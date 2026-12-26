@@ -10,16 +10,20 @@ import { rollRelicChoices, createRelicPicker, applyRelic, RELIC_DEFS, relicCardR
 import { loadSave, writeSave, recordRun, KILL_TYPES } from './save.js';
 import { projectHeading, angularOffset, enemiesForEntity } from './explore-view.js';
 import { buildLoot, buildProjectiles, buildProps } from './explore-views.js';
+import {
+  senseCue, hiddenRewardCue, radarState, SENSE_VIBE_DEG, CHIME_MS, FIRST_RUN_MESSAGES
+} from './sense.js';
 
 export const FOCUS_DEG = 25;        // زاوية الاشتباك حول المركز
 export const FOCUS_HOLD_MS = 800;   // مدة البقاء قبل بدء الاشتباك
-
+const TUTORIAL_KEY = 'spell-duel-explore-tutorial-v1';
 const emptySave = () => ({ essence: 0, seals: 0, bestTimeMs: null, kills: { ember: 0, frost: 0, whirl: 0, marid: 0 } });
 const itemRadius = (minSide) => minSide * LOOT_RADIUS;
 
 export function createExplore({ seed = 1, storage = null, random = Math.random, now = () => 0 } = {}) {
   let world, player, mods, owned, essence, kills, seals, phase;
   let encounter, puzzle, loot, shots, picker, choices, focused, focusSince, startedAt, endedAt, over, won, lastT, nextShotId, save, size;
+  let lastProgressAt, radarShownAt, radarVisible, nextBeatAt, nextChimeAt, senseGlow, cues, outCues, firstRun, tutorialStep;
   const heading = { yaw: 0, pitch: 0 };
   const hover = new Map();   // id عنصر → بداية تثبيت اليد عليه
 
@@ -30,10 +34,29 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     phase = 'idle'; encounter = null; puzzle = null; loot = createLoot({ random });
     shots = []; picker = null; choices = []; focused = null; focusSince = 0;
     startedAt = 0; endedAt = 0; over = false; won = false; lastT = null; nextShotId = 1;
+    lastProgressAt = 0; radarShownAt = null; radarVisible = false; nextBeatAt = 0; nextChimeAt = 0;
+    senseGlow = null; cues = []; outCues = []; tutorialStep = 0;
+    firstRun = false;
+    try { firstRun = !!storage && storage.getItem(TUTORIAL_KEY) !== '1'; } catch { firstRun = false; }
     hover.clear();
     save = storage ? loadSave(storage) : emptySave();
   }
   reset();
+
+  // تقدم اللعبة: يصفّر عدّاد التوقف ويخفي الرادار حتى تمر 25 ثانية جديدة.
+  function markProgress(t) { lastProgressAt = t; radarShownAt = null; }
+  function pushTutorial(text) {
+    if (!text) return;
+    tutorialStep += 1;
+    outCues.push({ type: 'tutorial', text });
+    if (tutorialStep >= FIRST_RUN_MESSAGES.length) {
+      try { if (storage) storage.setItem(TUTORIAL_KEY, '1'); } catch { /* التخزين غير متاح */ }
+    }
+  }
+  function nextTutorial() {
+    if (!firstRun || tutorialStep >= FIRST_RUN_MESSAGES.length) return;
+    pushTutorial(FIRST_RUN_MESSAGES[tutorialStep]);
+  }
 
   const maxHp = () => MAX_HP + (mods.maxHpBonus || 0);
   const relicDef = (id) => RELIC_DEFS.find((r) => r.id === id) || { id, name: id, desc: '' };
@@ -42,7 +65,9 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
   function start() {
     reset();
     startedAt = now(); lastT = startedAt;
+    lastProgressAt = startedAt;
     phase = 'scanning';
+    if (firstRun) pushTutorial(FIRST_RUN_MESSAGES[0]);
   }
 
   function finish(didWin) {
@@ -77,6 +102,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
       const isBoss = entity.kind === 'portal';
       encounter = createEncounter({ random, mods, waves: [[isBoss ? 'marid' : entity.data.type]] });
       entity.state = 'engaged'; phase = isBoss ? 'boss' : 'engaged';
+      if (firstRun && tutorialStep === 1) nextTutorial();
       handleEvents(encounter.start(t), t);
       return;
     }
@@ -114,6 +140,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
       } else events = puzzle.cast(id);
       if (events.some((e) => e.type === 'puzzle-solved')) {
         essence += 1;
+        markProgress(t);
         loot.drop({ nx: 0.5, ny: 0.48 }, t);
         phase = 'looting';
       }
@@ -132,12 +159,14 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
   function handleEvents(events, t) {
     for (const ev of events) {
       if (ev.type === 'enemy-death') {
+        markProgress(t);
         kills[ev.enemyType] = (kills[ev.enemyType] || 0) + 1;
         if (phase === 'boss' && ev.enemyType === 'marid') { if (focused) focused.state = 'cleared'; finish(true); return; }
         dropLoot(ev);
       } else if (ev.type === 'incoming-impact' && ev.result === 'perfect' && mods.perfectMana) {
         player.mana = Math.min(MAX_MANA, player.mana + mods.perfectMana);
       } else if (ev.type === 'won') {
+        markProgress(t);
         if (phase === 'boss') { if (focused) focused.state = 'cleared'; finish(true); return; }
         phase = 'looting';
         encounter = null;
@@ -184,24 +213,50 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
 
   function collectItem(entity, t) {
     entity.state = 'cleared';
+    markProgress(t);
     hover.delete(entity.id);
     if (entity.data.item === 'essence') essence += 1;
     else if (entity.data.item === 'health') player.hp = Math.min(maxHp(), player.hp + 15);
     else if (entity.data.item === 'mana') player.mana = Math.min(MAX_MANA, player.mana + 30);
   }
 
+  // يعيد قائمة الإشارات (نبض/رنة/تعليم) الناتجة عن هذه الخطوة.
   function update(t, input = {}) {
+    const out = cues; cues = [];
     lastT = t;
     if (!size) size = { width: input.width || 390, height: input.height || 844 };
     if (input.width) size = { width: input.width, height: input.height };
-    if (over || phase === 'idle') return;
+    if (over || phase === 'idle') return outCues;
     const { width, height } = size;
     const minSide = Math.min(width, height);
     const hand = input.hand || null, touch = input.touch || null;
     const shieldUp = !!input.shield;
     tick(player, t);
+    if (phase !== 'scanning') { senseGlow = null; radarVisible = false; }
 
     if (phase === 'scanning') {
+      // التوجيه بالإحساس: نبضة نحو أقرب ختم غير مكتمل، ورنة خافتة قرب المكافآت الخفية.
+      const cue = senseCue(world.entities, heading);
+      senseGlow = cue ? { intensity: cue.intensity, pan: cue.pan } : null;
+      if (cue) {
+        if (t >= nextBeatAt) {
+          if (nextBeatAt > 0) {
+            outCues.push({ type: 'sense-beat', pan: cue.pan, intensity: cue.intensity, vibrate: Math.abs(cue.d) < SENSE_VIBE_DEG });
+          }
+          nextBeatAt = t + cue.beatMs;
+        }
+      } else {
+        nextBeatAt = 0;
+      }
+      const chime = hiddenRewardCue(world.entities, heading);
+      if (chime && t >= nextChimeAt) {
+        outCues.push({ type: 'sense-chime', pan: chime.pan, intensity: chime.intensity, id: chime.id });
+        nextChimeAt = t + CHIME_MS;
+      }
+      const rs = radarState({ now: t, lastProgressAt, shownAt: radarShownAt });
+      radarShownAt = rs.shownAt;
+      radarVisible = rs.visible;
+
       // العناصر: تثبيت اليد 300ms أو لمسة.
       for (const e of world.entities) {
         if (e.kind !== 'item' || e.state === 'cleared') continue;
@@ -214,7 +269,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
           if (t - (hover.get(e.id) ?? t) >= HOVER_COLLECT_MS) collectItem(e, t);
         } else hover.delete(e.id);
       }
-      if (phase !== 'scanning') return;
+      if (phase !== 'scanning') return outCues;
       // الاشتباك: البقاء ضمن 25° من المركز 800ms.
       let best = null, bestOff = FOCUS_DEG;
       for (const e of world.entities) {
@@ -225,7 +280,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
       }
       if (best !== focused) { focused = best; focusSince = t; }
       if (focused && t - focusSince >= FOCUS_HOLD_MS) engage(focused, t);
-      return;
+      return outCues;
     }
 
     setShield(player, shieldUp && inCombatPhase(), t);
@@ -256,6 +311,7 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
       const res = picker.update(t, { hand, touch, rects: relicCardRects(width, height) });
       if (res.picked) applyRelicChoice(res.picked, t);
     }
+    return outCues;
   }
 
   return {
@@ -278,6 +334,8 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     getRelicProgress: () => (picker ? picker.getProgress() : 0),
     getEssence: () => essence,
     getSeals: () => seals,
+    getSenseGlow: () => senseGlow,
+    isRadarVisible: () => radarVisible,
     getKills: () => ({ ...kills }),
     getSave: () => save,
     getElapsedMs: () => (startedAt ? (over ? endedAt : (lastT ?? now())) - startedAt : 0),

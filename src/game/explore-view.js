@@ -1,5 +1,6 @@
 // إسقاط عالم الاستكشاف على الشاشة بنفس عناصر frame الحالية (enemies/props/loot/markers). دوال نقية.
 import { project, angleDelta } from '../core/orientation.js';
+import { rewardVisible } from './sense.js';
 
 const RAD = Math.PI / 180;
 const multiply = (a, b) => ({
@@ -40,6 +41,8 @@ export function markersFor({ entities, heading, width, height, time, engagedId =
   const out = [];
   for (const e of entities) {
     if (e.state === 'cleared') continue;
+    // العناصر والصناديق مكافآت خفية: لا تُرسم إلا عند النظر إليها.
+    if (!rewardVisible(e, heading)) continue;
     const p = projectHeading(heading, e.yaw, e.pitch, width, height);
     if (!p.front || !p.onScreen) continue;
     const off = Math.abs(p.x - width / 2) / (width / 2);
@@ -116,6 +119,7 @@ export function exploreFrame({ explore, heading, width, height, time, armed, equ
   return {
     time, hand: landmarks ? { points: landmarks, gesture: equipped || 'none', charge: 0 } : null,
     shield, projectiles, armed, showSkeleton, target: null,
-    enemies, loot: loot.map((it) => ({ ...it })), props: explore.getProps(width, height), markers, reticle
+    enemies, loot: loot.map((it) => ({ ...it })), props: explore.getProps(width, height), markers, reticle,
+    senseGlow: explore.getSenseGlow()
   };
 }
