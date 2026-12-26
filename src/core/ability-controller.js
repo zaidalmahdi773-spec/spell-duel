@@ -101,6 +101,11 @@ export function createAbilityController({
     },
 
     dropShield() { shield = false; },
+    // تعديل الحساسية من الإعدادات دون فقدان التعويذة المسلّحة أو الدرع.
+    configure({ cancelMs: nextCancel, repeatMs: nextRepeat } = {}) {
+      if (Number.isFinite(nextCancel) && nextCancel > 0) cancelMs = nextCancel;
+      if (Number.isFinite(nextRepeat) && nextRepeat > 0) repeatMs = nextRepeat;
+    },
     reset,
   };
 }

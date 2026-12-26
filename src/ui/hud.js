@@ -1,6 +1,7 @@
 // الواجهة: كل لمس للـ DOM هنا. لا تكتب في DOM إلا عند تغير القيمة.
 import { SPELLS } from '../game/spells.js';
 import { MAX_HP } from '../game/rules.js';
+import { loadSettings, saveSettings, normalizeSettings } from '../core/settings.js';
 
 const TUTORIAL_STORAGE_KEY = 'spell-duel-tutorial-v2-done';
 
@@ -185,6 +186,12 @@ export function createHud(root) {
   const muteBtnLabel = $('muteBtnLabel');
   const muteIcon = $('muteIcon');
   const resetBtn = $('resetBtn');
+  const cancelRange = $('cancelMsRange');
+  const cancelVal = $('cancelMsVal');
+  const repeatRange = $('repeatMsRange');
+  const repeatVal = $('repeatMsVal');
+  const liftRange = $('reticleLiftRange');
+  const liftVal = $('reticleLiftVal');
 
   const enemyHpWrap = $('enemyHpWrap');
   const enemyLabel = $('enemyLabel');
@@ -346,6 +353,35 @@ export function createHud(root) {
   function setSettingsOpen(open) {
     settingsBackdrop.classList.toggle('hidden', !open);
     settingsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  // إعدادات الحساسية: تُقرأ من localStorage مرة عند الإنشاء، وتُحفظ عند كل تغيير.
+  function settingsStorage() {
+    try { return window.localStorage; } catch { return null; }
+  }
+  function readSensitivity() {
+    return {
+      cancelMs: Number(cancelRange.value), repeatMs: Number(repeatRange.value), reticleLift: Number(liftRange.value)
+    };
+  }
+  function showSensitivity(s) {
+    cancelVal.textContent = `${s.cancelMs}ms`;
+    repeatVal.textContent = `${s.repeatMs}ms`;
+    liftVal.textContent = `${s.reticleLift.toFixed(1)}`;
+  }
+  function initSensitivity() {
+    const s = loadSettings(settingsStorage());
+    cancelRange.value = `${s.cancelMs}`;
+    repeatRange.value = `${s.repeatMs}`;
+    liftRange.value = `${s.reticleLift}`;
+    showSensitivity(s);
+    return s;
+  }
+  function onSensitivityInput() {
+    const s = normalizeSettings(readSensitivity());
+    showSensitivity(s);
+    saveSettings(s, settingsStorage());
+    trigger('settings', s);
   }
 
   function renderTutorialStep() {
@@ -727,6 +763,10 @@ export function createHud(root) {
   skelBtn.addEventListener('click', () => trigger('skeleton'));
   muteBtn.addEventListener('click', () => trigger('mute'));
 
+  for (const range of [cancelRange, repeatRange, liftRange]) {
+    range.addEventListener('input', onSensitivityInput);
+  }
+
   resetBtn.addEventListener('click', () => {
     setSettingsOpen(false);
     if (inHuntMode) {
@@ -772,5 +812,6 @@ export function createHud(root) {
     trigger('reset');
   });
 
-  return { update, toast, flash, shake, on };
+  initSensitivity();
+  return { update, toast, flash, shake, on, getSettings: () => readSensitivity() };
 }

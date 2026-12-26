@@ -1,5 +1,26 @@
-// الصوت المولّد عبر Web Audio.
+// الصوت المولّد عبر Web Audio. بلا ملفات صوتية.
 let audioCtx = null;
+
+// جدول الأصوات: [نوع الموجة، التردد الأول، التردد الثاني، الذروة، المدة بالثواني]
+const SOUNDS = {
+  // إطلاق كل عنصر
+  fire: ['sawtooth', 240, 55, 0.15, 0.3],
+  lightning: ['square', 980, 140, 0.11, 0.18],
+  ice: ['triangle', 1180, 640, 0.14, 0.26],
+  arcane: ['sawtooth', 110, 34, 0.22, 0.45],
+  // إصابة كل عنصر (أخفض وأقصر من الإطلاق)
+  'hit-fire': ['sawtooth', 150, 40, 0.2, 0.16],
+  'hit-lightning': ['square', 720, 90, 0.13, 0.1],
+  'hit-ice': ['triangle', 1760, 520, 0.16, 0.2],
+  'hit-arcane': ['sawtooth', 180, 28, 0.24, 0.34],
+  // تفعيل وإلغاء قصيران
+  arm: ['sine', 440, 660, 0.12, 0.09],
+  cancel: ['triangle', 330, 150, 0.12, 0.11],
+  // أخرى
+  shield: ['sine', 520, 880, 0.14, 0.22],
+  hit: ['triangle', 150, 38, 0.22, 0.32],
+  incoming: ['sine', 320, 160, 0.11, 0.26]
+};
 
 export function unlockAudio() {
   try {
@@ -12,60 +33,19 @@ export function unlockAudio() {
 
 export function playSFX(type, muted = false) {
   if (muted || !audioCtx) return;
+  const def = SOUNDS[type];
+  if (!def) return;
+  const [wave, f0, f1, peak, dur] = def;
   const now = audioCtx.currentTime;
   const gain = audioCtx.createGain();
   gain.connect(audioCtx.destination);
   const osc = audioCtx.createOscillator();
   osc.connect(gain);
-
-  if (type === 'fire') {
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(240, now);
-    osc.frequency.exponentialRampToValueAtTime(55, now + 0.28);
-    gain.gain.setValueAtTime(0.15, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    osc.start(now); osc.stop(now + 0.3);
-  } else if (type === 'lightning') {
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(980, now);
-    osc.frequency.exponentialRampToValueAtTime(140, now + 0.16);
-    gain.gain.setValueAtTime(0.11, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.start(now); osc.stop(now + 0.18);
-  } else if (type === 'ice') {
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(1180, now);
-    osc.frequency.exponentialRampToValueAtTime(640, now + 0.24);
-    gain.gain.setValueAtTime(0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-    osc.start(now); osc.stop(now + 0.26);
-  } else if (type === 'arcane') {
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(34, now + 0.42);
-    gain.gain.setValueAtTime(0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-    osc.start(now); osc.stop(now + 0.45);
-  } else if (type === 'shield') {
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(520, now);
-    osc.frequency.exponentialRampToValueAtTime(880, now + 0.16);
-    gain.gain.setValueAtTime(0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-    osc.start(now); osc.stop(now + 0.22);
-  } else if (type === 'hit') {
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(150, now);
-    osc.frequency.exponentialRampToValueAtTime(38, now + 0.3);
-    gain.gain.setValueAtTime(0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-    osc.start(now); osc.stop(now + 0.32);
-  } else if (type === 'incoming') {
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(320, now);
-    osc.frequency.exponentialRampToValueAtTime(160, now + 0.24);
-    gain.gain.setValueAtTime(0.11, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-    osc.start(now); osc.stop(now + 0.26);
-  }
+  osc.type = wave;
+  osc.frequency.setValueAtTime(f0, now);
+  osc.frequency.exponentialRampToValueAtTime(f1, now + dur * 0.9);
+  gain.gain.setValueAtTime(peak, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  osc.start(now);
+  osc.stop(now + dur);
 }

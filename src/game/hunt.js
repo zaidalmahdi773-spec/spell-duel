@@ -116,7 +116,7 @@ export function createHunt({ emit, flash, shake, toast, playSFX, vibrate, now, g
         toast(`${sp.icon} ${sp.name} قادمة! إشارة الدرع (سبابة وخنصر) للصد`, 1500);
       } else if (ev.type === 'enemy-hit') {
         if (!ev.chained) {
-          playSFX('hit'); vibrate(28);
+          playSFX('hit-' + ev.spell); vibrate(28);
           emit({ type: 'impact', spell: ev.spell, result: 'hit', damage: ev.damage, direction: 'out' });
         }
       } else if (ev.type === 'enemy-death') {

@@ -8,7 +8,8 @@ import { setShield } from './game/rules.js';
 import { trainingTarget } from './game/targeting.js';
 import { buildFrame, buildHudView } from './game/viewmodel.js';
 import { createCamera } from './input/camera.js';
-import { trackHand, processHand, getHandLandmarker, abilityController } from './input/tracker.js';
+import { trackHand, processHand, getHandLandmarker, abilityController, shouldDetect } from './input/tracker.js';
+import { setupFeel } from './input/feel-setup.js';
 import { createRenderer } from './render/renderer.js';
 import { createHud } from './ui/hud.js';
 import { unlockAudio, playSFX } from './ui/audio.js';
@@ -19,12 +20,14 @@ const SEED = Number(params.get('seed')) || 1;
 const appEl = document.getElementById('app');
 const videoEl = document.getElementById('cam');
 const canvas = document.getElementById('fx');
-const renderer = createRenderer(canvas);
+const renderer = createRenderer(canvas, { video: videoEl });
 const hud = createHud(appEl);
 const state = createState();
 let width = 0, height = 0;
 let muted = false, showSkeleton = true;
 let lastVideoTime = -1, currentLandmarks = null, currentAim = null;
+let lastDetectAt = -Infinity;
+const diag = { fingers: '', raw: 'none', detectMs: 0 };
 let status = { text: 'في انتظار البدء', kind: '' };
 let mode = 'training'; // 'training' | 'duel' | 'hunt'
 let wasRoundOver = false;
@@ -36,10 +39,11 @@ const fx = {
   shake: () => hud.shake(),
   toast: (msg, ms) => hud.toast(msg, ms),
   playSFX: (type) => playSFX(type, muted),
-  vibrate: (pattern) => { if (navigator.vibrate) navigator.vibrate(pattern); },
+  vibrate: (pattern) => { if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(pattern); },
   getSize: () => ({ width, height })
 };
 const storage = (() => { try { return window.localStorage; } catch { return null; } })();
+const feel = setupFeel({ params, appEl, storage, hud, abilityController });
 const camera = createCamera({ video: videoEl, state, onStatus: setStatus, onToast: (msg, ms) => hud.toast(msg, ms) });
 function resize() {
   const rect = appEl.getBoundingClientRect();
@@ -72,10 +76,11 @@ function castSpell(spell, originX, originY, targetX, targetY, miss = false) {
 function handleAbilityEvents(events, t, aim) {
   if (!events || events.length === 0 || roundOver()) return;
   for (const ev of events) {
+    if (feel.debug) feel.debug.event(ev.type, ev.spell, t);
     if (ev.type === 'arm') {
-      hud.toast(`تم اختيار: ${SPELLS[ev.spell].icon} ${SPELLS[ev.spell].name}`, 1400);
+      hud.toast(`تم اختيار: ${SPELLS[ev.spell].icon} ${SPELLS[ev.spell].name}`, 1400); playSFX('arm', muted);
     } else if (ev.type === 'cancel') {
-      hud.toast('أُلغيت التعويذة', 1100);
+      hud.toast('أُلغيت التعويذة', 1100); playSFX('cancel', muted);
     } else if (ev.type === 'shield-on') {
       if (inHunt() && hunt.getPhase() !== 'combat') { abilityController.dropShield(); continue; }
       const player = activePlayer();
@@ -100,13 +105,18 @@ function updateTracking(now) {
   if (!camera.isActive() || !getHandLandmarker() || videoEl.readyState < 2) return;
   if (videoEl.currentTime === lastVideoTime) return;
   lastVideoTime = videoEl.currentTime;
+  if (!shouldDetect(lastDetectAt, now)) return;
+  lastDetectAt = now;
   try {
+    const t0 = performance.now();
     const result = getHandLandmarker().detectForVideo(videoEl, now);
+    diag.detectMs = performance.now() - t0;
     if (result && result.landmarks && result.landmarks.length > 0) {
       const out = trackHand(result.landmarks[0], result.worldLandmarks && result.worldLandmarks[0], now, {
         videoWidth: videoEl.videoWidth, videoHeight: videoEl.videoHeight,
         viewWidth: width, viewHeight: height, mirrored: camera.getFacingMode() === 'user'
-      });
+      }, { lift: feel.settings.reticleLift });
+      diag.fingers = out.fingers; diag.raw = out.rawGesture;
       currentLandmarks = out.points;
       state.handDetected = true;
       state.aimPoint = out.points[8];
@@ -120,6 +130,7 @@ function updateTracking(now) {
       currentLandmarks = null;
       currentAim = null;
       state.gesture = 'none';
+      diag.fingers = ''; diag.raw = 'none';
     }
   } catch (e) {}
 }
@@ -159,6 +170,7 @@ function loop(now) {
     mode, session, combat, hunt, abilityController, armed,
     gesture: state.gesture, status, muted, showSkeleton
   }));
+  if (feel.debug) feel.debug.update(now, { fingers: diag.fingers, raw: diag.raw, stable: state.gesture, armed, detectMs: diag.detectMs });
   requestAnimationFrame(loop);
 }
 // --- Event Listeners ---
@@ -179,40 +191,31 @@ hud.on('join', async (code) => {
   await session.connect('join', code);
 });
 hud.on('start-camera', async () => {
-  unlockAudio();
-  mode = 'training';
-  wasRoundOver = false;
-  session.close();
-  abilityController.reset();
+  unlockAudio(); mode = 'training'; wasRoundOver = false;
+  session.close(); abilityController.reset();
   await camera.startCamera();
 });
 hud.on('start-demo', () => {
-  unlockAudio();
-  mode = 'training';
-  wasRoundOver = false;
-  session.close();
-  abilityController.reset();
+  unlockAudio(); mode = 'training'; wasRoundOver = false;
+  session.close(); abilityController.reset();
   setStatus('وضع المحاكاة — اختر تعويذة واضغط على الشاشة', 'live');
   hud.toast('اضغط أي تعويذة بالأسفل، ثم افتح كفّك نحو الهدف أو المس الشاشة للإطلاق', 2600);
 });
 // الكاميرا تُفتح قبل بدء الرحلة كي لا تهاجم الكائنات أثناء طلب الإذن وتحميل النموذج.
 hud.on('start-hunt', async () => {
-  unlockAudio();
-  if (!camera.isActive()) await camera.startCamera();
+  unlockAudio(); if (!camera.isActive()) await camera.startCamera();
   startHunt();
 });
 hud.on('pick-relic', (id) => { hunt.pickRelic(id, performance.now()); });
 hud.on('select-spell', (sp) => {
   unlockAudio();
   if (roundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
-  const t = performance.now();
-  handleAbilityEvents(abilityController.select(sp, t), t);
+  const t = performance.now(); handleAbilityEvents(abilityController.select(sp, t), t);
 });
 hud.on('shield-toggle', () => {
   unlockAudio();
   if (roundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
-  const t = performance.now();
-  handleAbilityEvents(abilityController.toggleShield(), t);
+  const t = performance.now(); handleAbilityEvents(abilityController.toggleShield(), t);
 });
 canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
@@ -246,13 +249,8 @@ hud.on('fire', () => {
     return;
   }
   if (!spell) { hud.toast('اختر تعويذة أولاً', 1400); return; }
-  castSpell(
-    spell,
-    state.handDetected ? state.aimPoint.x : width * 0.5,
-    state.handDetected ? state.aimPoint.y : height * 0.8,
-    state.target.x * width,
-    state.target.y * height
-  );
+  const ax = state.handDetected ? state.aimPoint.x : width * 0.5, ay = state.handDetected ? state.aimPoint.y : height * 0.8;
+  castSpell(spell, ax, ay, state.target.x * width, state.target.y * height);
 });
 hud.on('incoming', () => {
   unlockAudio();

@@ -26,9 +26,9 @@ export function readHand(pts) {
     .map(([a, b, c]) => (extended(pts, a, b, c) ? 1 : 0)).join('');
   // القبضة تلغي التعويذة، فتُشترط أصابع منطوية فعلاً لا يد مسترخية أو مقروءة جزئياً
   if (key === '0000' && !FINGERS.every(([, pip, tip]) => dist(pts[tip], pts[0]) < dist(pts[pip], pts[0]))) {
-    return { gesture: 'none' };
+    return { gesture: 'none', fingers: key };
   }
-  return { gesture: POSES[key] || 'none' };
+  return { gesture: POSES[key] || 'none', fingers: key };
 }
 
 // اتجاه السبابة على الشاشة. forward = الإصبع نحو العمق، فالهدف هو الأمام.

@@ -12,14 +12,19 @@ import { drawArcane } from './fx/arcane.js';
 import { drawShield } from './fx/shield.js';
 import { drawAura } from './fx/aura.js';
 import { drawImpact, spawnImpactBurst } from './fx/impacts.js';
-import { drawCreature, creatureTop } from './creatures/index.js';
+import { drawCreature, creatureTop, IMAGE_SCALE } from './creatures/index.js';
 import { drawLoot, drawProps } from './items.js';
+import { createLightProbe } from './light.js';
+import { drawHandCutout, handOverlapsHandTarget } from './occlusion.js';
 
 const SPELL_DRAW = { fire: drawFire, lightning: drawLightning, ice: drawIce, arcane: drawArcane };
 const IMPACT_DUR = { hit: 0.42, blocked: 0.42, perfect: 0.55 };
 
-export function createRenderer(canvas) {
+export function createRenderer(canvas, { video = null } = {}) {
   const ctx = canvas.getContext('2d');
+  const light = createLightProbe(video);
+  const presence = new Map();     // id → { state, hurtAt, x, y } لحالة الإصابة والعرض
+  const reticle = { x: 0, y: 0, lx: 0, ly: 0, has: false };
   const pool = createPool();
   const floats = createParticleField();
   const impacts = [];
@@ -53,6 +58,40 @@ export function createRenderer(canvas) {
     ripplePending = false;
     lastShield = null;
     shatter = null;
+    presence.clear();
+    reticle.has = false;
+  }
+
+  // حركة الإصابة: وقت بدايتها لتوقيت الارتداد 120ms وتجميد الموضع 60ms (رسم فقط).
+  function trackEnemy(enemy, tSec) {
+    let p = presence.get(enemy.id);
+    if (!p) { p = { state: null, hurtAt: -1, x: enemy.x, y: enemy.y }; presence.set(enemy.id, p); }
+    if (enemy.state === 'hurt' && p.state !== 'hurt') { p.hurtAt = tSec; p.x = enemy.x; p.y = enemy.y; }
+    p.state = enemy.state;
+    const hurtMs = enemy.state === 'hurt' && p.hurtAt >= 0 ? (tSec - p.hurtAt) * 1000 : null;
+    const shown = hurtMs !== null && hurtMs < 60 ? { ...enemy, x: p.x, y: p.y } : enemy;
+    return { enemy: shown, hurtMs };
+  }
+
+  // استيفاء علامة التصويب بين نتيجتي كشف (في طبقة الرسم فقط).
+  function smoothReticle(frame, dt) {
+    const r = frame.reticle;
+    if (!r) return null;
+    if (!reticle.has || Math.hypot(r.x - reticle.x, r.y - reticle.y) > Math.min(width, height) * 0.35) {
+      reticle.x = r.x; reticle.y = r.y;
+      reticle.lx = r.lock ? r.lock.x : r.x;
+      reticle.ly = r.lock ? r.lock.y : r.y;
+      reticle.has = true;
+    } else {
+      const a = 1 - Math.exp(-Math.max(0, dt) * 18);
+      reticle.x += (r.x - reticle.x) * a;
+      reticle.y += (r.y - reticle.y) * a;
+      if (r.lock) {
+        reticle.lx += (r.lock.x - reticle.lx) * a;
+        reticle.ly += (r.lock.y - reticle.ly) * a;
+      }
+    }
+    return { ...r, x: reticle.x, y: reticle.y, lock: r.lock ? { x: reticle.lx, y: reticle.ly } : null };
   }
 
   function emit(event) {
@@ -177,13 +216,28 @@ export function createRenderer(canvas) {
     if (frame.target) lastTarget = frame.target;
     if (frame.target) drawTarget(ctx, frame.target, width, height, tSec);
 
-    for (const enemy of frame.enemies || []) {
-      drawCreature(ctx, enemy, tSec);
+    const brightness = video ? light.sample(tSec * 1000) : null;
+    const enemies = frame.enemies || [];
+    const aliveIds = new Set(enemies.map((e) => e.id));
+    for (const id of presence.keys()) if (!aliveIds.has(id)) presence.delete(id);
+    const drawnEnemies = [];
+    for (const enemy of enemies) {
+      const { enemy: shown, hurtMs } = trackEnemy(enemy, tSec);
+      drawnEnemies.push(shown);
+      drawCreature(ctx, shown, tSec, { brightness, hurtMs });
       drawEnemyHpBar(enemy);
     }
     drawProps(ctx, frame.props, tSec);
 
     const hand = frame.hand;
+    // حجب اليد: إن تداخلت اليد مع كائن، تُعاد منطقة اليد من الفيديو فوقه.
+    if (video && hand && hand.points) {
+      const overlaps = drawnEnemies.some((e) => {
+        const half = e.size * IMAGE_SCALE * 0.9;
+        return handOverlapsHandTarget(hand.points, e, { halfW: half, halfH: half });
+      });
+      if (overlaps) drawHandCutout(ctx, { video, points: hand.points, width, height });
+    }
     if (frame.showSkeleton && hand && hand.points) {
       drawHandSkeleton(ctx, hand.points, hand.gesture);
     }
@@ -231,7 +285,8 @@ export function createRenderer(canvas) {
       if (p >= 1) { muzzles.splice(i, 1); continue; }
       drawSprite(ctx, m.sprite, m.x, m.y, Math.min(width, height) * (0.12 + p * 0.22), 1 - p, true);
     }
-    if (frame.reticle) drawReticle(ctx, frame.reticle, Math.min(width, height) * 0.055, tSec);
+    const shownReticle = smoothReticle(frame, dt);
+    if (shownReticle) drawReticle(ctx, shownReticle, Math.min(width, height) * 0.055, tSec);
 
     floats.drawFloaters(ctx, dt);
   }

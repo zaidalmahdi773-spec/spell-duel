@@ -5,6 +5,12 @@ import { createAbilityController } from '../core/ability-controller.js';
 
 const SMOOTH_ALPHA = 0.45;
 const STABLE_HOLD_MS = 100;
+// الكشف بحد أقصى 30 مرة في الثانية؛ الرسم يبقى على معدل الشاشة.
+export const DETECT_MIN_MS = 1000 / 30;
+
+export function shouldDetect(lastAt, now, minMs = DETECT_MIN_MS) {
+  return !(now - lastAt < minMs - 0.5);
+}
 
 let smoothedLandmarks = null;
 let handLandmarker = null;
@@ -72,19 +78,19 @@ export function smoothLandmarks(raw) {
 // منطق الإطار الواحد: نقاط اليد بالبكسل + النقاط ثلاثية الأبعاد → إشارة مثبتة → أحداث القدرة.
 // readHand تقرأ worldLandmarks كي تُعرف السبابة نحو العمق، وreticleFromPoints تقرأ نقاط الشاشة.
 // points = null تعني اختفاء اليد، فتُصفَّر حالة المثبّت والتنعيم ولا تُستدعى controller.reset().
-export function processHand(points, worldLandmarks, t, { clipped = false } = {}) {
+export function processHand(points, worldLandmarks, t, { clipped = false, lift = 1.2 } = {}) {
   if (!points) {
     resetTracker();
     abilityController.handLost();
-    return { points: null, gesture: 'none', events: [], aim: null };
+    return { points: null, gesture: 'none', rawGesture: 'none', fingers: '', events: [], aim: null };
   }
   const raw = readHand(worldLandmarks || points);
   // يد خارجة من حافة الصورة تُقرأ أصابعها منطوية؛ لا تُحسب قبضة
   const pose = clipped && raw.gesture === 'fist' ? 'none' : raw.gesture;
   const gesture = stabilizer.update(pose, t);
-  const aim = reticleFromPoints(points);
+  const aim = reticleFromPoints(points, lift);
   const events = abilityController.update({ gesture, t });
-  return { points, gesture, events, aim };
+  return { points, gesture, rawGesture: pose, fingers: raw.fingers || '', events, aim };
 }
 
 // إطار كامل من نقاط MediaPipe (0..1): تنعيم نقاط الشاشة ثم تحويلها إلى بكسلات،
@@ -96,9 +102,9 @@ export function isClipped(raw) {
   return FINGER_POINTS.some((i) => raw[i].x < EDGE || raw[i].x > 1 - EDGE || raw[i].y < EDGE || raw[i].y > 1 - EDGE);
 }
 
-export function trackHand(rawLandmarks, worldLandmarks, t, dims) {
+export function trackHand(rawLandmarks, worldLandmarks, t, dims, { lift = 1.2 } = {}) {
   const map = createCoverMapper(dims);
   const smoothed = smoothLandmarks(rawLandmarks);
   const points = smoothed.map(map);
-  return processHand(points, worldLandmarks, t, { clipped: isClipped(rawLandmarks) });
+  return processHand(points, worldLandmarks, t, { clipped: isClipped(rawLandmarks), lift });
 }

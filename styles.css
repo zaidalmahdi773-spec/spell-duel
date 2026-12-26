@@ -1522,3 +1522,87 @@ button.btn.primary {
     animation: none !important;
   }
 }
+
+/* ========== T7: إعدادات الحساسية ولوحة التشخيص ========== */
+.setting-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8eefc;
+  font-size: 13px;
+}
+.setting-row span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.setting-row b {
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
+}
+.setting-row input[type="range"] {
+  width: 100%;
+  accent-color: #60a5fa;
+}
+
+.debug-panel {
+  position: fixed;
+  top: 150px;
+  left: 8px;
+  z-index: 95;
+  width: min(230px, 62vw);
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(8, 12, 24, 0.82);
+  color: #e2e8f0;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  pointer-events: auto;
+}
+.debug-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+.debug-copy {
+  border: 0;
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 11px;
+}
+.debug-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+}
+.debug-grid b {
+  direction: ltr;
+  text-align: left;
+  color: #fde68a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debug-events {
+  margin-top: 6px;
+  max-height: 96px;
+  overflow: hidden;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  padding-top: 4px;
+  direction: ltr;
+}
+.debug-events div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  opacity: 0.85;
+}
