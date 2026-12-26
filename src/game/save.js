@@ -3,7 +3,7 @@ export const SAVE_KEY = 'spell-duel-save-v1';
 export const KILL_TYPES = ['ember', 'frost', 'whirl', 'marid'];
 
 export function defaultSave() {
-  return { essence: 0, bestTimeMs: null, kills: { ember: 0, frost: 0, whirl: 0, marid: 0 } };
+  return { essence: 0, seals: 0, bestTimeMs: null, kills: { ember: 0, frost: 0, whirl: 0, marid: 0 } };
 }
 
 function safeStorage() {
@@ -19,6 +19,7 @@ function normalize(raw) {
   const base = defaultSave();
   if (!raw || typeof raw !== 'object') return base;
   base.essence = Number.isFinite(raw.essence) && raw.essence > 0 ? Math.floor(raw.essence) : 0;
+  base.seals = Number.isFinite(raw.seals) && raw.seals > 0 ? Math.floor(raw.seals) : 0;
   base.bestTimeMs = Number.isFinite(raw.bestTimeMs) && raw.bestTimeMs > 0 ? raw.bestTimeMs : null;
   const kills = raw.kills && typeof raw.kills === 'object' ? raw.kills : {};
   for (const type of KILL_TYPES) {
@@ -57,9 +58,10 @@ export function recordKill(save, type) {
 }
 
 // يسجل نتيجة رحلة: الجوهر المكتسب، القتلات، وأفضل زمن عند الفوز فقط.
-export function recordRun(save, { essence = 0, kills = {}, timeMs = null, won = false } = {}) {
+export function recordRun(save, { essence = 0, seals = 0, kills = {}, timeMs = null, won = false } = {}) {
   const next = normalize(save);
   if (Number.isFinite(essence) && essence > 0) next.essence += Math.floor(essence);
+  if (Number.isFinite(seals) && seals > 0) next.seals += Math.floor(seals);
   for (const type of KILL_TYPES) {
     const n = kills && Number.isFinite(kills[type]) ? Math.floor(kills[type]) : 0;
     if (n > 0) next.kills[type] += n;

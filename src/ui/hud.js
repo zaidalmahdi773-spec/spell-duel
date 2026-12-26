@@ -169,6 +169,7 @@ export function createHud(root) {
   const $ = (id) => root.querySelector('#' + id);
 
   const startOverlay = $('startOverlay');
+  const startExploreBtn = $('startExploreBtn');
   const startHuntBtn = $('startHuntBtn');
   const startCamBtn = $('startCamBtn');
   const startDemoBtn = $('startDemoBtn');
@@ -279,6 +280,7 @@ export function createHud(root) {
   let tutorialTimer = null;
   let inDuelMode = false;
   let inHuntMode = false;
+  let inExploreMode = false;
   let gameStarted = false;
   let huntStartedAt = null;
   let huntEndedAt = null;
@@ -466,7 +468,8 @@ export function createHud(root) {
   }
 
   function updateEndScreen(playerHp, enemyHp, view, huntActive) {
-    const hasExplicitResult = huntActive && (view.huntResult === 'win' || view.huntResult === 'loss' || typeof view.won === 'boolean');
+    const exploreMode = view.mode === 'explore';
+    const hasExplicitResult = (huntActive || exploreMode) && (view.huntResult === 'win' || view.huntResult === 'loss' || typeof view.won === 'boolean');
     const showEnd = gameStarted && (hasExplicitResult || playerHp <= 0 || enemyHp <= 0);
     if (!showEnd) {
       huntEndedAt = null;
@@ -483,13 +486,17 @@ export function createHud(root) {
     setClass(endOverlay, 'endOverlay', 'overlay');
     setClass(endCard, 'endCard', won ? 'card end-card win' : 'card end-card loss');
     setHtml(endIcon, 'endIcon', won ? END_SVGS.win : END_SVGS.loss);
-    setText(endTitle, 'endTitle', won ? (huntActive ? 'انتصرت في المطاردة!' : 'انتصرت!') : (huntActive ? 'انتهت المطاردة' : 'خسرت الجولة'));
+    setText(endTitle, 'endTitle', won
+      ? (exploreMode ? 'انتصرت في الاستكشاف!' : huntActive ? 'انتصرت في المطاردة!' : 'انتصرت!')
+      : (exploreMode ? 'انتهت رحلة الاستكشاف' : huntActive ? 'انتهت المطاردة' : 'خسرت الجولة'));
     setText(
       endSubtitle,
       'endSubtitle',
-      huntActive
-        ? (won ? 'قضيت على جميع الغرف وهزمت الزعيم!' : 'تغلّبت عليك الغرف، أعد المحاولة.')
-        : (won ? 'تمكّنت من هزيمة الخصم في هذه الجولة.' : 'نفدت صحتك، استعد وحاول مرة أخرى.')
+      exploreMode
+        ? (won ? 'جمعت الأختام الثلاثة وهزمت المارد!' : 'نفدت صحتك في الاستكشاف، حاول مرة أخرى.')
+        : huntActive
+          ? (won ? 'قضيت على جميع الغرف وهزمت الزعيم!' : 'تغلّبت عليك الغرف، أعد المحاولة.')
+          : (won ? 'تمكّنت من هزيمة الخصم في هذه الجولة.' : 'نفدت صحتك، استعد وحاول مرة أخرى.')
     );
     setText(endPlayerHp, 'endPlayerHp', `${Math.max(0, Math.round(playerHp))}`);
     setText(endEnemyHp, 'endEnemyHp', `${Math.max(0, Math.round(enemyHp))}`);
@@ -498,6 +505,10 @@ export function createHud(root) {
       const elapsedMs = view.elapsedMs ?? view.durationMs ?? view.timeMs ?? (huntStartedAt !== null ? huntEndedAt - huntStartedAt : 0);
       const essenceVal = Math.max(0, Math.round(view.essence ?? 0));
       const best = readHuntBest();
+      if (exploreMode) {
+        setClass(endPlayerHpBox, 'endPlayerHpBox', 'stat-box hidden');
+        setClass(endEnemyHpBox, 'endEnemyHpBox', 'stat-box hidden');
+      }
       if (!recordedBestForRound) {
         recordedBestForRound = true;
         let updated = false;
@@ -533,7 +544,8 @@ export function createHud(root) {
 
     const conn = view.connection || { state: 'offline', text: 'غير متصل' };
     const duelActive = view.mode === 'duel' || inDuelMode || conn.state === 'connected' || conn.state === 'waiting';
-    const huntActive = view.mode === 'hunt' || inHuntMode || Boolean(view.wave) || Boolean(view.room) || Boolean(view.boss);
+    const exploreActive = view.mode === 'explore' || inExploreMode;
+    const huntActive = view.mode === 'hunt' || inHuntMode || exploreActive || Boolean(view.wave) || Boolean(view.room) || Boolean(view.boss);
     const trainingOnly = !duelActive && !huntActive;
 
     // شريط تقدم الغرف (من view.room)
@@ -697,12 +709,17 @@ export function createHud(root) {
   }
 
   // أزرار شاشة البداية
+  startExploreBtn.addEventListener('click', () => {
+    gameStarted = true; inDuelMode = false; inHuntMode = false; inExploreMode = true;
+    huntStartedAt = performance.now(); huntEndedAt = null;
+    startOverlay.classList.add('hidden');
+    stopTutorial(false);
+    trigger('start-explore');
+  });
+
   startHuntBtn.addEventListener('click', () => {
-    gameStarted = true;
-    inDuelMode = false;
-    inHuntMode = true;
-    huntStartedAt = performance.now();
-    huntEndedAt = null;
+    gameStarted = true; inDuelMode = false; inHuntMode = true; inExploreMode = false;
+    huntStartedAt = performance.now(); huntEndedAt = null;
     startOverlay.classList.add('hidden');
     stopTutorial(false);
     trigger('start-hunt');
@@ -769,7 +786,7 @@ export function createHud(root) {
 
   resetBtn.addEventListener('click', () => {
     setSettingsOpen(false);
-    if (inHuntMode) {
+    if (inHuntMode || inExploreMode) {
       huntStartedAt = performance.now();
       huntEndedAt = null;
     }
@@ -804,7 +821,7 @@ export function createHud(root) {
 
   // شاشة الفوز/الخسارة
   newRoundBtn.addEventListener('click', () => {
-    if (inHuntMode) {
+    if (inHuntMode || inExploreMode) {
       huntStartedAt = performance.now();
       huntEndedAt = null;
     }

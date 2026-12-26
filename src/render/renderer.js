@@ -14,6 +14,7 @@ import { drawAura } from './fx/aura.js';
 import { drawImpact, spawnImpactBurst } from './fx/impacts.js';
 import { drawCreature, creatureTop, IMAGE_SCALE } from './creatures/index.js';
 import { drawLoot, drawProps } from './items.js';
+import { drawMarkers } from './explore-markers.js';
 import { createLightProbe } from './light.js';
 import { drawHandCutout, handOverlapsHandTarget } from './occlusion.js';
 
@@ -228,6 +229,7 @@ export function createRenderer(canvas, { video = null } = {}) {
       drawEnemyHpBar(enemy);
     }
     drawProps(ctx, frame.props, tSec);
+    if (frame.markers) drawMarkers(ctx, frame.markers, tSec);
 
     const hand = frame.hand;
     // حجب اليد: إن تداخلت اليد مع كائن، تُعاد منطقة اليد من الفيديو فوقه.

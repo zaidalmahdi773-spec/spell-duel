@@ -10,6 +10,7 @@ import { buildFrame, buildHudView } from './game/viewmodel.js';
 import { createCamera } from './input/camera.js';
 import { trackHand, processHand, getHandLandmarker, abilityController, shouldDetect } from './input/tracker.js';
 import { setupFeel } from './input/feel-setup.js';
+import { createExploreMode } from './input/explore-mode.js';
 import { createRenderer } from './render/renderer.js';
 import { createHud } from './ui/hud.js';
 import { unlockAudio, playSFX } from './ui/audio.js';
@@ -55,14 +56,14 @@ resize();
 const combat = createCombat({ state, ...fx, now: () => performance.now() });
 const session = createDuelSession({ state, local: LOCAL, ...fx, onConnection: () => {} });
 const hunt = createHunt({ ...fx, now: () => performance.now(), storage });
+const explore = createExploreMode({
+  hud, camera, canvas, appEl, storage, state, abilityController, playSFX, unlockAudio, params, seed: SEED, onStatus: setStatus
+});
 function inDuel() { return mode === 'duel' && session.isActive(); }
 function inHunt() { return mode === 'hunt'; }
-function roundOver() { return inDuel() ? session.getDuel().isOver() : inHunt() ? hunt.isOver() : combat.isOver(); }
-function activePlayer() {
-  if (inDuel()) return session.getDuel().getMe();
-  if (inHunt()) return hunt.getPlayer();
-  return combat.getPlayer();
-}
+function inExplore() { return mode === 'explore'; }
+function roundOver() { return inDuel() ? session.getDuel().isOver() : inHunt() ? hunt.isOver() : inExplore() ? explore.isOver() : combat.isOver(); }
+function activePlayer() { return inDuel() ? session.getDuel().getMe() : inHunt() ? hunt.getPlayer() : inExplore() ? explore.getPlayer() : combat.getPlayer(); }
 function armedAbility() {
   return abilityController.spell || (abilityController.shield ? 'shield' : null);
 }
@@ -83,6 +84,7 @@ function handleAbilityEvents(events, t, aim) {
       hud.toast('أُلغيت التعويذة', 1100); playSFX('cancel', muted);
     } else if (ev.type === 'shield-on') {
       if (inHunt() && hunt.getPhase() !== 'combat') { abilityController.dropShield(); continue; }
+      if (inExplore() && !explore.getExplore().isInCombat()) { abilityController.dropShield(); continue; }
       const player = activePlayer();
       setShield(player, true, t);
       if (player.shieldUp) playSFX('shield', muted);
@@ -91,6 +93,7 @@ function handleAbilityEvents(events, t, aim) {
     } else if (ev.type === 'cast') {
       if (inDuel()) castSpell(ev.spell);
       else if (inHunt()) hunt.castSpell(ev.spell, aim || currentAim);
+      else if (inExplore()) explore.shoot(ev.spell, aim || currentAim);
       else {
         const a = aim || currentAim;
         const ox = a ? (a.ox ?? a.x) : (state.handDetected ? state.palmCenter.x : width * 0.5);
@@ -135,26 +138,20 @@ function updateTracking(now) {
   } catch (e) {}
 }
 function startHunt({ room = null, seed = SEED } = {}) {
-  unlockAudio();
-  mode = 'hunt';
-  wasRoundOver = false;
-  session.close();
-  combat.reset();
-  abilityController.reset();
-  hunt.start({ room, seed });
-  setStatus('وضع المطاردة — غرفة بعد غرفة', 'live');
+  unlockAudio(); mode = 'hunt'; wasRoundOver = false; session.close(); combat.reset(); abilityController.reset();
+  hunt.start({ room, seed }); setStatus('وضع المطاردة — غرفة بعد غرفة', 'live');
 }
 let prevTime = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
   updateTracking(now);
+  const touch = pendingTouch; pendingTouch = null;
+  const hand = state.handDetected ? state.palmCenter : null;
   if (inDuel()) session.tick(now, abilityController.shield);
-  else if (inHunt()) {
-    const touch = pendingTouch;
-    pendingTouch = null;
-    hunt.update(now, abilityController.shield, { hand: state.handDetected ? state.palmCenter : null, touch });
-  } else combat.update(now, abilityController.shield);
+  else if (inHunt()) hunt.update(now, abilityController.shield, { hand, touch });
+  else if (inExplore()) explore.update(now, { hand, touch, shield: abilityController.shield });
+  else combat.update(now, abilityController.shield);
   const player = activePlayer();
   if (abilityController.shield && !player.shieldUp) abilityController.dropShield();
   const over = roundOver();
@@ -162,31 +159,27 @@ function loop(now) {
   state.manualShield = abilityController.shield;
   state.selectedSpell = abilityController.spell || 'fire';
   const armed = armedAbility();
-  renderer.draw(buildFrame({
-    tSec: now / 1000, width, height, state, currentLandmarks, mode, session, combat, hunt,
-    armed, equipped: abilityController.spell, showSkeleton, aim: currentAim
-  }), dt);
-  hud.update(buildHudView({
-    mode, session, combat, hunt, abilityController, armed,
-    gesture: state.gesture, status, muted, showSkeleton
-  }));
+  const frame = inExplore()
+    ? explore.frame(now, { width, height, armed, equipped: abilityController.spell, landmarks: currentLandmarks, aim: currentAim, showSkeleton })
+    : buildFrame({
+      tSec: now / 1000, width, height, state, currentLandmarks, mode, session, combat, hunt,
+      armed, equipped: abilityController.spell, showSkeleton, aim: currentAim
+    });
+  renderer.draw(frame, dt);
+  hud.update(inExplore()
+    ? explore.view({ gesture: state.gesture, status, muted, showSkeleton, connection: session.getConnection() })
+    : buildHudView({ mode, session, combat, hunt, abilityController, armed, gesture: state.gesture, status, muted, showSkeleton }));
   if (feel.debug) feel.debug.update(now, { fingers: diag.fingers, raw: diag.raw, stable: state.gesture, armed, detectMs: diag.detectMs });
   requestAnimationFrame(loop);
 }
 // --- Event Listeners ---
 hud.on('host', async () => {
-  unlockAudio();
-  mode = 'duel';
-  wasRoundOver = false;
-  abilityController.reset();
+  unlockAudio(); mode = 'duel'; wasRoundOver = false; abilityController.reset();
   if (!camera.isActive()) await camera.startCamera();
   await session.connect('host');
 });
 hud.on('join', async (code) => {
-  unlockAudio();
-  mode = 'duel';
-  wasRoundOver = false;
-  abilityController.reset();
+  unlockAudio(); mode = 'duel'; wasRoundOver = false; abilityController.reset();
   if (!camera.isActive()) await camera.startCamera();
   await session.connect('join', code);
 });
@@ -206,7 +199,11 @@ hud.on('start-hunt', async () => {
   unlockAudio(); if (!camera.isActive()) await camera.startCamera();
   startHunt();
 });
-hud.on('pick-relic', (id) => { hunt.pickRelic(id, performance.now()); });
+hud.on('start-explore', async () => {
+  mode = 'explore'; wasRoundOver = false; session.close(); combat.reset(); abilityController.reset();
+  await explore.start({ withCamera: params.get('drag') !== '1' });
+});
+hud.on('pick-relic', (id) => { if (inExplore()) explore.pickRelic(id); else hunt.pickRelic(id, performance.now()); });
 hud.on('select-spell', (sp) => {
   unlockAudio();
   if (roundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
@@ -221,8 +218,12 @@ canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
   if (roundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
   const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  if (inExplore()) {
+    pendingTouch = { x, y };
+    if (abilityController.spell) explore.shoot(abilityController.spell, { x, y });
+    return;
+  }
   if (inHunt()) {
     pendingTouch = { x, y };
     const phase = hunt.getPhase();
@@ -240,6 +241,11 @@ hud.on('fire', () => {
   unlockAudio();
   if (roundOver()) { hud.toast('انتهت الجولة — اضغط "إعادة"', 1400); return; }
   const spell = abilityController.spell;
+  if (inExplore()) {
+    if (!spell) { hud.toast('اختر تعويذة أولاً', 1400); return; }
+    explore.shoot(spell, currentAim || { x: width * 0.5, y: height * 0.5, forward: true });
+    return;
+  }
   if (inHunt()) {
     const phase = hunt.getPhase();
     if (phase === 'relic' || phase === 'collect') return;
@@ -258,8 +264,7 @@ hud.on('incoming', () => {
   combat.spawnIncomingFireball();
 });
 hud.on('flip', async () => {
-  unlockAudio();
-  camera.toggleFacing();
+  unlockAudio(); camera.toggleFacing();
   if (camera.isActive()) await camera.startCamera();
   else hud.toast(camera.getFacingMode() === 'user' ? 'الكاميرا المختارة: أمامية' : 'الكاميرا المختارة: خلفية');
 });
@@ -272,19 +277,16 @@ hud.on('reset', () => {
     hud.toast('طُلب إعادة الجولة — بانتظار موافقة الخصم', 1800);
     return;
   }
-  if (inHunt()) {
-    hunt.start({ room: TRIAL_ROOM, seed: SEED });
-    abilityController.reset();
-    wasRoundOver = false;
-    renderer.clear();
-    hud.toast('بدأت المطاردة من جديد!');
-    return;
+  if (inExplore()) {
+    mode = 'explore'; wasRoundOver = false; explore.reset();
+    abilityController.reset(); renderer.clear(); hud.toast('بدأ الاستكشاف من جديد'); return;
   }
-  combat.reset();
-  abilityController.reset();
-  wasRoundOver = false;
-  renderer.clear();
-  hud.toast('تمت إعادة الجولة!');
+  if (inHunt()) {
+    hunt.start({ room: TRIAL_ROOM, seed: SEED }); abilityController.reset();
+    wasRoundOver = false; renderer.clear(); hud.toast('بدأت المطاردة من جديد!'); return;
+  }
+  combat.reset(); abilityController.reset(); wasRoundOver = false;
+  renderer.clear(); hud.toast('تمت إعادة الجولة!');
 });
 if (TRIAL_ROOM) {
   const overlay = document.getElementById('startOverlay');
@@ -292,4 +294,5 @@ if (TRIAL_ROOM) {
   startHunt({ room: TRIAL_ROOM, seed: SEED });
   hud.toast(`تجربة مباشرة: ${TRIAL_ROOM}`, 2200);
 }
+if (params.get('mode') === 'explore') { const b = document.getElementById('startExploreBtn'); if (b) b.click(); }
 requestAnimationFrame(loop);

@@ -1,0 +1,142 @@
+// ربط وضع الاستكشاف: الحساس/السحب، الرادار، frame و view، والأحداث. يبقي main.js قصيراً.
+import { createExplore } from '../game/explore.js';
+import { exploreFrame } from '../game/explore-view.js';
+import { createRadar } from '../ui/radar.js';
+import { MAX_HP, MAX_MANA, MAX_SHIELD } from '../game/rules.js';
+import {
+  startOrientation, createDragLook, requestOrientationPermission, hasOrientationSensor
+} from './orientation-sensor.js';
+
+export function createExploreMode({
+  camera, canvas, appEl, storage, state, abilityController, playSFX, unlockAudio, params, seed = 1, onStatus, onToast
+}) {
+  let explore = null;
+  let radar = null;
+  let sensor = null, drag = null;
+  let lookMode = 'none';
+  let over = false, started = false;
+
+  function setupLook() {
+    stopLook();
+    if (params.get('drag') === '1' || !hasOrientationSensor()) {
+      startDrag('drag');
+      return;
+    }
+    // طلب إذن iOS يُستدعى من ضغطة الزر نفسها قبل أي await.
+    const perm = requestOrientationPermission();
+    Promise.resolve(perm).then((res) => {
+      if (res === 'denied') { startDrag('denied'); return; }
+      sensor = startOrientation({
+        onHeading: (h) => { if (explore) explore.setHeading(h.yaw, h.pitch); },
+        onFallback: (reason) => { sensor = null; startDrag(reason); }
+      });
+    });
+  }
+
+  function startDrag(reason) {
+    lookMode = 'drag';
+    drag = createDragLook(canvas, {
+      onHeading: (h) => { if (explore) explore.setHeading(h.yaw, h.pitch); }
+    });
+    if (onToast) {
+      onToast(reason === 'denied'
+        ? 'حساس الحركة مرفوض — اسحب بإصبعك للنظر'
+        : 'اسحب بإصبعك للنظر — حساس الاتجاه غير متاح', 3200);
+    }
+  }
+
+  function stopLook() {
+    if (sensor) { sensor.stop(); sensor = null; }
+    if (drag) { drag.stop(); drag = null; }
+    lookMode = 'none';
+  }
+
+  function start({ withCamera = true } = {}) {
+    unlockAudio();
+    stopLook();
+    explore = createExplore({ seed, storage, now: () => performance.now() });
+    explore.start();
+    if (!radar) radar = createRadar(appEl);
+    started = true; over = false;
+    setupLook();
+    if (onStatus) onStatus('استكشاف — ابحث عن الأختام الثلاثة', 'live');
+    const camPromise = withCamera && camera ? camera.startCamera() : Promise.resolve(false);
+    return camPromise;
+  }
+
+  function reset() {
+    stopLook();
+    explore = createExplore({ seed, storage, now: () => performance.now() });
+    explore.start();
+    started = true; over = false;
+    setupLook();
+  }
+
+  function isActive() { return started && !over; }
+  function isOver() { return over; }
+  function getPlayer() { return explore.getPlayer(); }
+  function getExplore() { return explore; }
+
+  function update(now, { hand = null, touch = null, shield = false } = {}) {
+    if (!explore) return;
+    const rect = appEl.getBoundingClientRect();
+    explore.update(now, { hand, touch, shield, width: rect.width, height: rect.height });
+    over = explore.isOver();
+    if (over && state) state.sessionOver = true;
+    if (radar) {
+      radar.update({
+        entities: explore.getEntities(), yaw: explore.getHeading().yaw, seals: explore.getSeals(),
+        over, width: rect.width, height: rect.height
+      });
+    }
+  }
+
+  function shoot(spell, aim) {
+    if (!explore || explore.isOver()) return [];
+    const events = explore.castSpell(spell, { aim });
+    if (events.some((e) => e.type === 'puzzle-solved')) playSFX('shield');
+    else if (explore.isInCombat()) playSFX(spell);
+    return events;
+  }
+
+  function frame(now, { width, height, armed, equipped, landmarks, aim, showSkeleton }) {
+    return exploreFrame({
+      explore, heading: explore.getHeading(), width, height, time: now / 1000,
+      armed, equipped, hand: null, landmarks, aim, showSkeleton
+    });
+  }
+
+  function view({ gesture, status, muted, showSkeleton, connection }) {
+    const player = explore.getPlayer();
+    return {
+      playerHp: player.hp,
+      enemyHp: explore.getEnemyHp(),
+      mana: player.mana / MAX_MANA,
+      shieldEnergy: player.shieldEnergy / MAX_SHIELD,
+      selectedSpell: abilityController.spell,
+      armed: abilityController.spell || (abilityController.shield ? 'shield' : null),
+      gesture, status, connection, muted, showSkeleton,
+      manualShield: abilityController.shield,
+      mode: 'explore',
+      wave: null,
+      room: null,
+      boss: null,
+      essence: explore.getEssence(),
+      combo: 0,
+      seals: explore.getSeals(),
+      relicChoices: explore.getRelicChoices(),
+      relicHoverIndex: explore.getRelicHoverIndex(),
+      relicProgress: explore.getRelicProgress(),
+      huntResult: explore.isOver() ? (explore.isWon() ? 'win' : 'loss') : null,
+      won: explore.isOver() ? explore.isWon() : null,
+      elapsedMs: explore.getElapsedMs(),
+      maxEnemyHp: MAX_HP
+    };
+  }
+
+  return {
+    start, reset, isActive, isOver, getPlayer, getExplore, update, shoot, frame, view,
+    pickRelic: (id) => explore && explore.pickRelic(id, performance.now()),
+    getLookMode: () => lookMode
+  };
+}

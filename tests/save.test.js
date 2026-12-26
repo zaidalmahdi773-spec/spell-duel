@@ -14,7 +14,7 @@ function fakeStorage() {
 }
 
 test('الحفظ الافتراضي وقراءة تخزين فارغ أو تالف', () => {
-  assert.deepEqual(defaultSave(), { essence: 0, bestTimeMs: null, kills: { ember: 0, frost: 0, whirl: 0, marid: 0 } });
+  assert.deepEqual(defaultSave(), { essence: 0, seals: 0, bestTimeMs: null, kills: { ember: 0, frost: 0, whirl: 0, marid: 0 } });
   const storage = fakeStorage();
   assert.deepEqual(loadSave(storage), defaultSave());
   storage.setItem(SAVE_KEY, '{not json');
@@ -32,7 +32,7 @@ test('الحفظ الافتراضي وقراءة تخزين فارغ أو تال
 
 test('الكتابة والقراءة يعيدان البنية نفسها', () => {
   const storage = fakeStorage();
-  const save = { essence: 12, bestTimeMs: 95000, kills: { ember: 3, frost: 1, whirl: 0, marid: 1 } };
+  const save = { essence: 12, seals: 2, bestTimeMs: 95000, kills: { ember: 3, frost: 1, whirl: 0, marid: 1 } };
   assert.equal(writeSave(save, storage), true);
   assert.deepEqual(loadSave(storage), save);
   assert.ok(storage.map.has(SAVE_KEY));

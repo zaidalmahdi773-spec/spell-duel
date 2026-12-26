@@ -1,0 +1,296 @@
+// وضع الاستكشاف: مسح → اشتباك → غنائم → مسح، ثم بوابة المارد → نهاية. دوال بلا DOM، الوقت والعشوائية يُمرَّران.
+import { createWorld, SEALS_NEEDED } from './world.js';
+import { createEncounter } from './encounter.js';
+import { createPuzzle } from './puzzles.js';
+import { createLoot, HOVER_COLLECT_MS, LOOT_RADIUS } from './loot.js';
+import { createDuelist, tick, tryCast, setShield, MAX_HP, MAX_MANA } from './rules.js';
+import { SPELLS } from './spells.js';
+import { shotPath } from './targeting.js';
+import { rollRelicChoices, createRelicPicker, applyRelic, RELIC_DEFS, relicCardRects } from './relics.js';
+import { loadSave, writeSave, recordRun, KILL_TYPES } from './save.js';
+import { projectHeading, angularOffset, enemiesForEntity } from './explore-view.js';
+import { buildLoot, buildProjectiles, buildProps } from './explore-views.js';
+
+export const FOCUS_DEG = 25;        // زاوية الاشتباك حول المركز
+export const FOCUS_HOLD_MS = 800;   // مدة البقاء قبل بدء الاشتباك
+
+const emptySave = () => ({ essence: 0, seals: 0, bestTimeMs: null, kills: { ember: 0, frost: 0, whirl: 0, marid: 0 } });
+const itemRadius = (minSide) => minSide * LOOT_RADIUS;
+
+export function createExplore({ seed = 1, storage = null, random = Math.random, now = () => 0 } = {}) {
+  let world, player, mods, owned, essence, kills, seals, phase;
+  let encounter, puzzle, loot, shots, picker, choices, focused, focusSince, startedAt, endedAt, over, won, lastT, nextShotId, save, size;
+  const heading = { yaw: 0, pitch: 0 };
+  const hover = new Map();   // id عنصر → بداية تثبيت اليد عليه
+
+  function reset() {
+    world = createWorld(seed);
+    player = createDuelist(); mods = {}; owned = [];
+    essence = 0; seals = 0; kills = Object.fromEntries(KILL_TYPES.map((k) => [k, 0]));
+    phase = 'idle'; encounter = null; puzzle = null; loot = createLoot({ random });
+    shots = []; picker = null; choices = []; focused = null; focusSince = 0;
+    startedAt = 0; endedAt = 0; over = false; won = false; lastT = null; nextShotId = 1;
+    hover.clear();
+    save = storage ? loadSave(storage) : emptySave();
+  }
+  reset();
+
+  const maxHp = () => MAX_HP + (mods.maxHpBonus || 0);
+  const relicDef = (id) => RELIC_DEFS.find((r) => r.id === id) || { id, name: id, desc: '' };
+  const inCombatPhase = () => phase === 'engaged' || phase === 'boss';
+
+  function start() {
+    reset();
+    startedAt = now(); lastT = startedAt;
+    phase = 'scanning';
+  }
+
+  function finish(didWin) {
+    if (over) return;
+    over = true; won = didWin; phase = 'done'; endedAt = now();
+    if (storage) {
+      save = recordRun(save, { essence, seals, kills, timeMs: endedAt - startedAt, won: didWin });
+      writeSave(save, storage);
+    }
+  }
+
+  function unlockPortal() {
+    if (seals < SEALS_NEEDED) return;
+    const portal = world.entities.find((e) => e.kind === 'portal');
+    if (portal) { portal.data.locked = false; portal.state = 'idle'; }
+  }
+
+  // يفتح اختيار أثر بعد إتمام ختم؛ وإن نفدت الآثار يعود للمسح.
+  function openRelicChoice(t) {
+    choices = rollRelicChoices(random, owned);
+    if (choices.length === 0) {
+      unlockPortal(); phase = 'scanning'; encounter = null; puzzle = null; focused = null;
+      return;
+    }
+    picker = createRelicPicker(choices, t);
+    phase = 'relic';
+  }
+
+  function engage(entity, t) {
+    focused = entity; focusSince = t; hover.clear();
+    if (entity.kind === 'monster' || entity.kind === 'portal') {
+      const isBoss = entity.kind === 'portal';
+      encounter = createEncounter({ random, mods, waves: [[isBoss ? 'marid' : entity.data.type]] });
+      entity.state = 'engaged'; phase = isBoss ? 'boss' : 'engaged';
+      handleEvents(encounter.start(t), t);
+      return;
+    }
+    if (entity.kind === 'puzzle') puzzle = createPuzzle(entity.data.puzzle, { random });
+    else if (entity.kind === 'chest') puzzle = createPuzzle('chest', { random });
+    entity.state = 'engaged';
+    phase = 'engaged';
+  }
+
+  // Cast أثناء الاشتباك: الأعداء خارج الشاشة لا يُصابون، لكنهم يهاجمون بعد تحذير.
+  function combatCast(spell, aim, t) {
+    tick(player, t);
+    if (!tryCast(player, spell, t)) return [];
+    const { width, height } = size;
+    const entity = focused;
+    const visible = enemiesForEntity({ encounter, entity, heading, width, height, minSide: Math.min(width, height), time: t })
+      .filter((e) => e.onScreen && e.hpRatio > 0 && e.state !== 'dying');
+    const path = shotPath(aim, visible, width, height);
+    shots.push({
+      id: nextShotId++, spell, targetId: path.targetId, miss: path.miss,
+      startX: aim ? (aim.ox ?? aim.x) : width * 0.5, startY: aim ? (aim.oy ?? aim.y) : height * 0.8,
+      targetX: path.x, targetY: path.y, startAt: t, travelMs: SPELLS[spell].travelMs, progress: 0
+    });
+    return [];
+  }
+
+  function castSpell(spell, { aim = null, t = now() } = {}) {
+    if (over || phase === 'idle' || phase === 'relic') return [];
+    const id = SPELLS[spell] && spell !== 'shield' ? spell : 'fire';
+    if (phase === 'engaged' && focused && (focused.kind === 'puzzle' || focused.kind === 'chest')) {
+      let events;
+      if (puzzle.kind === 'braziers') {
+        const b = puzzle.braziers.find((x) => !x.lit && x.dots === Math.min(...puzzle.braziers.filter((y) => !y.lit).map((y) => y.dots)));
+        events = b ? puzzle.cast(id, b.index) : [];
+      } else events = puzzle.cast(id);
+      if (events.some((e) => e.type === 'puzzle-solved')) {
+        essence += 1;
+        loot.drop({ nx: 0.5, ny: 0.48 }, t);
+        phase = 'looting';
+      }
+      return events;
+    }
+    if (inCombatPhase()) return combatCast(id, aim, t);
+    return [];
+  }
+
+  function dropLoot(ev) {
+    if (!encounter) return;
+    const e = encounter.getEnemies().find((x) => x.id === ev.id);
+    if (e) loot.drop({ nx: 0.5 + (e.nx - 0.5) * 0.2, ny: 0.48 + (e.ny - 0.35) * 0.2 }, lastT ?? now());
+  }
+
+  function handleEvents(events, t) {
+    for (const ev of events) {
+      if (ev.type === 'enemy-death') {
+        kills[ev.enemyType] = (kills[ev.enemyType] || 0) + 1;
+        if (phase === 'boss' && ev.enemyType === 'marid') { if (focused) focused.state = 'cleared'; finish(true); return; }
+        dropLoot(ev);
+      } else if (ev.type === 'incoming-impact' && ev.result === 'perfect' && mods.perfectMana) {
+        player.mana = Math.min(MAX_MANA, player.mana + mods.perfectMana);
+      } else if (ev.type === 'won') {
+        if (phase === 'boss') { if (focused) focused.state = 'cleared'; finish(true); return; }
+        phase = 'looting';
+        encounter = null;
+        if (loot.count() === 0) afterLoot(t);
+      } else if (ev.type === 'lost') {
+        finish(false); return;
+      }
+    }
+  }
+
+  function afterLoot(t) {
+    const entity = focused;
+    if (entity) entity.state = 'cleared';
+    encounter = null; puzzle = null;
+    if (entity && (entity.kind === 'monster' || entity.kind === 'puzzle')) {
+      seals += 1;
+      openRelicChoice(t);
+      return;
+    }
+    focused = null;
+    phase = 'scanning';
+  }
+
+  function applyRelicChoice(id, t) {
+    if (phase !== 'relic' || !choices.includes(id)) return;
+    mods = applyRelic(mods, id);
+    owned.push(id);
+    if (encounter) encounter.setMods(mods);
+    player.manaRegenMul = mods.manaRegenMul || 1;
+    player.shieldDrainMul = mods.shieldDrainMul || 1;
+    if (id === 'maxHp') player.hp = Math.min(maxHp(), player.hp + 25);
+    picker = null; choices = [];
+    if (focused) focused.state = 'cleared';
+    unlockPortal();
+    focused = null; encounter = null; puzzle = null;
+    phase = 'scanning';
+  }
+
+  function pickRelic(id, t = now()) {
+    if (phase !== 'relic') return false;
+    applyRelicChoice(id, t);
+    return true;
+  }
+
+  function collectItem(entity, t) {
+    entity.state = 'cleared';
+    hover.delete(entity.id);
+    if (entity.data.item === 'essence') essence += 1;
+    else if (entity.data.item === 'health') player.hp = Math.min(maxHp(), player.hp + 15);
+    else if (entity.data.item === 'mana') player.mana = Math.min(MAX_MANA, player.mana + 30);
+  }
+
+  function update(t, input = {}) {
+    lastT = t;
+    if (!size) size = { width: input.width || 390, height: input.height || 844 };
+    if (input.width) size = { width: input.width, height: input.height };
+    if (over || phase === 'idle') return;
+    const { width, height } = size;
+    const minSide = Math.min(width, height);
+    const hand = input.hand || null, touch = input.touch || null;
+    const shieldUp = !!input.shield;
+    tick(player, t);
+
+    if (phase === 'scanning') {
+      // العناصر: تثبيت اليد 300ms أو لمسة.
+      for (const e of world.entities) {
+        if (e.kind !== 'item' || e.state === 'cleared') continue;
+        const p = projectHeading(heading, e.yaw, e.pitch, width, height);
+        if (!p.front || !p.onScreen) { hover.delete(e.id); continue; }
+        const r = itemRadius(minSide);
+        if (touch && Math.hypot(touch.x - p.x, touch.y - p.y) <= r) { collectItem(e, t); continue; }
+        if (hand && Math.hypot(hand.x - p.x, hand.y - p.y) <= r) {
+          if (!hover.has(e.id)) hover.set(e.id, t);
+          if (t - (hover.get(e.id) ?? t) >= HOVER_COLLECT_MS) collectItem(e, t);
+        } else hover.delete(e.id);
+      }
+      if (phase !== 'scanning') return;
+      // الاشتباك: البقاء ضمن 25° من المركز 800ms.
+      let best = null, bestOff = FOCUS_DEG;
+      for (const e of world.entities) {
+        if (e.state !== 'idle' || e.kind === 'item') continue;
+        if (e.kind === 'portal' && e.data.locked) continue;
+        const off = angularOffset(heading, e.yaw, e.pitch);
+        if (off <= bestOff) { bestOff = off; best = e; }
+      }
+      if (best !== focused) { focused = best; focusSince = t; }
+      if (focused && t - focusSince >= FOCUS_HOLD_MS) engage(focused, t);
+      return;
+    }
+
+    setShield(player, shieldUp && inCombatPhase(), t);
+
+    if (inCombatPhase() && encounter) {
+      handleEvents(encounter.update(t, player), t);
+      if (over || phase !== 'engaged' && phase !== 'boss') return;
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const p = shots[i];
+        p.progress = Math.min(1, (t - p.startAt) / p.travelMs);
+        if (p.progress < 1) continue;
+        shots.splice(i, 1);
+        if (p.miss) { encounter.miss(); continue; }
+        handleEvents(encounter.hitEnemy(p.targetId, p.spell, t), t);
+        if (over || (phase !== 'engaged' && phase !== 'boss')) return;
+      }
+    }
+
+    const lootInput = { hand, touch, width, height, mods, attractAll: phase === 'looting' };
+    for (const ev of loot.update(t, lootInput)) {
+      if (ev.type !== 'loot-pickup') continue;
+      if (ev.kind === 'essence') essence += ev.value;
+      else if (ev.kind === 'health') player.hp = Math.min(maxHp(), player.hp + ev.value);
+      else if (ev.kind === 'mana') player.mana = Math.min(MAX_MANA, player.mana + ev.value);
+    }
+    if (phase === 'looting' && loot.count() === 0) afterLoot(t);
+    if (phase === 'relic' && picker) {
+      const res = picker.update(t, { hand, touch, rects: relicCardRects(width, height) });
+      if (res.picked) applyRelicChoice(res.picked, t);
+    }
+  }
+
+  return {
+    start, update, castSpell, pickRelic,
+    setHeading(y, p) { heading.yaw = y; heading.pitch = p; },
+    getHeading: () => ({ ...heading }),
+    getWorld: () => world,
+    getEntities: () => world.entities,
+    getEngaged: () => focused,
+    getEncounter: () => encounter,
+    getPuzzle: () => puzzle,
+    getPhase: () => phase,
+    isInCombat: inCombatPhase,
+    getPlayer: () => player,
+    getLoot: () => buildLoot(loot.getItems(lastT ?? 0), size),
+    getProjectiles: (w, h) => buildProjectiles(shots, encounter, w, h),
+    getProps: (w, h) => buildProps({ phase, picker, choices, puzzle, focused, heading, w, h }),
+    getRelicChoices: () => (phase === 'relic' ? choices.map((id) => relicDef(id)) : null),
+    getRelicHoverIndex: () => (picker ? picker.getHoverIndex() : -1),
+    getRelicProgress: () => (picker ? picker.getProgress() : 0),
+    getEssence: () => essence,
+    getSeals: () => seals,
+    getKills: () => ({ ...kills }),
+    getSave: () => save,
+    getElapsedMs: () => (startedAt ? (over ? endedAt : (lastT ?? now())) - startedAt : 0),
+    getEnemyHp: () => {
+      if (over) return won ? 0 : 1;
+      if (!encounter) return MAX_HP;
+      const boss = encounter.getBoss();
+      if (boss) return Math.max(1, boss.hpRatio * MAX_HP);
+      const list = encounter.getEnemies();
+      const total = list.reduce((s, e) => s + e.hp, 0), max = list.reduce((s, e) => s + e.maxHp, 0);
+      return max > 0 ? Math.max(1, (total / max) * MAX_HP) : MAX_HP;
+    },
+    isOver: () => over,
+    isWon: () => won
+  };
+}
