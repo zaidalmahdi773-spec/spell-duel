@@ -15,6 +15,7 @@ import {
 } from './sense.js';
 import { ENTRANCE_MS, ENTRANCE_NAME_MS, MIN_ATTACK_WARNING_MS, entranceLine } from './entrance.js';
 import { createBehavior, stepBehavior, behaviorHit } from './behaviors.js';
+import { angleDelta } from '../core/orientation.js';
 
 export const FOCUS_DEG = 25;        // زاوية الاشتباك حول المركز
 export const FOCUS_HOLD_MS = 800;   // مدة البقاء قبل بدء الاشتباك
@@ -189,6 +190,21 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     }
   }
 
+  // تحذير الهجمة من خارج الشاشة: حافة حمراء من جهة الوحش وصوت موجه قبل الإطلاق بثانية على الأقل.
+  function warnOffscreen(ev, t) {
+    if (!focused || !encounter || !size) return;
+    const list = enemiesForEntity({
+      encounter, entity: focused, heading, width: size.width, height: size.height,
+      minSide: Math.min(size.width, size.height), time: t, behaviors
+    });
+    const e = list.find((x) => x.id === ev.id);
+    if (!e || e.onScreen) return;
+    const d = angleDelta(heading.yaw, e.yaw);
+    const pan = Math.max(-1, Math.min(1, d / 90));
+    alerts.push({ kind: 'attack', pan: d >= 0 ? 1 : -1, until: t + Math.max(ev.ms, MIN_ATTACK_WARNING_MS) + 1200 });
+    outCues.push({ type: 'sfx', name: 'warn', pan });
+  }
+
   // يعيد true إن امتص درع صَقِيع الإصابة (فلا تصل إلى العدو).
   function absorbHit(id, spell, t, out) {
     const b = behaviors.get(id);
@@ -214,6 +230,9 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
         kills[ev.enemyType] = (kills[ev.enemyType] || 0) + 1;
         if (phase === 'boss' && ev.enemyType === 'marid') { if (focused) focused.state = 'cleared'; finish(true); return; }
         dropLoot(ev);
+      } else if (ev.type === 'windup') {
+        if (firstRun && tutorialStep === 2) nextTutorial();
+        warnOffscreen(ev, t);
       } else if (ev.type === 'incoming-impact' && ev.result === 'perfect' && mods.perfectMana) {
         player.mana = Math.min(MAX_MANA, player.mana + mods.perfectMana);
       } else if (ev.type === 'won') {
@@ -386,7 +405,16 @@ export function createExplore({ seed = 1, storage = null, random = Math.random, 
     isInCombat: inCombatPhase,
     getPlayer: () => player,
     getLoot: () => buildLoot(loot.getItems(lastT ?? 0), size),
-    getProjectiles: (w, h) => buildProjectiles(shots, encounter, w, h),
+    getProjectiles: (w, h) => {
+      const origins = {};
+      if (focused && encounter && inCombatPhase()) {
+        for (const e of enemiesForEntity({
+          encounter, entity: focused, heading, width: w, height: h,
+          minSide: Math.min(w, h), time: lastT ?? 0, behaviors
+        })) origins[e.id] = e;
+      }
+      return buildProjectiles(shots, encounter, w, h, origins, heading.yaw);
+    },
     getProps: (w, h) => buildProps({ phase, picker, choices, puzzle, focused, heading, w, h }),
     getRelicChoices: () => (phase === 'relic' ? choices.map((id) => relicDef(id)) : null),
     getRelicHoverIndex: () => (picker ? picker.getHoverIndex() : -1),

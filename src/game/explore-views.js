@@ -1,6 +1,7 @@
 // تحويل حالة الاستكشاف إلى عناصر الرسم: غنائم، طلقات، وعناصر لغز. دوال نقية بلا DOM.
 import { relicCardRects } from './relics.js';
 import { projectHeading } from './explore-view.js';
+import { angleDelta } from '../core/orientation.js';
 
 export function buildLoot(items, size) {
   return items.map((it) => ({
@@ -9,7 +10,9 @@ export function buildLoot(items, size) {
   }));
 }
 
-export function buildProjectiles(shots, encounter, w, h) {
+// origins: خريطة enemyId → {x, y, onScreen, yaw} لموضع الوحش في العالم؛ yaw = اتجاه نظر اللاعب.
+// مقذوف العدو يبدأ من موضع الوحش إن كان على الشاشة، أو من الحافة من جهته إن كان خارجها.
+export function buildProjectiles(shots, encounter, w, h, origins = null, yaw = 0) {
   const min = Math.min(w, h);
   const list = shots.map((p) => {
     const prog = Math.min(1, p.progress || 0);
@@ -22,9 +25,19 @@ export function buildProjectiles(shots, encounter, w, h) {
   if (!encounter) return list;
   for (const s of encounter.getShots()) {
     const prog = Math.min(1, s.progress || 0), ease = prog * prog;
+    const o = origins ? origins[s.enemyId] : null;
+    let sx = s.nx * w, sy = s.ny * h;
+    if (o && o.onScreen) {
+      sx = o.x; sy = o.y;
+    } else if (o) {
+      // خارج الشاشة: من الحافة في direction الوحش في العالم.
+      const side = angleDelta(yaw, o.yaw) >= 0 ? 1 : -1;
+      sx = side > 0 ? w + 28 : -28;
+      sy = h * (0.3 + (o.pitch >= 0 ? 0.06 : -0.04));
+    }
     list.push({
       id: 'e' + s.id, spell: s.spell, direction: 'in', progress: prog,
-      x: s.nx * w + (w * 0.5 - s.nx * w) * ease, y: s.ny * h + (h * 0.54 - s.ny * h) * ease,
+      x: sx + (w * 0.5 - sx) * ease, y: sy + (h * 0.54 - sy) * ease,
       r: 10 + ease * min * 0.22
     });
   }
