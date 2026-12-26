@@ -226,12 +226,24 @@ canvas#fx {
 .status-strip {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
   max-width: 720px;
   width: 100%;
   margin: 0 auto;
   padding: 0 2px;
+}
+
+.status-chip.hidden {
+  display: none;
+}
+
+.wave-chip,
+.essence-chip,
+.combo-chip {
+  max-width: none;
+  flex: 0 0 auto;
 }
 
 .status-chip {
@@ -951,10 +963,10 @@ button.btn.hunt {
   color: #fecaca;
 }
 
-/* ========== الرسالة العابرة (Toast) ========== */
+/* ========== الرسالة العابرة (Toast) — فوق شريط صحتي ========== */
 .toast {
   position: absolute;
-  top: calc(84px + var(--safe-top));
+  bottom: calc(188px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
@@ -1349,7 +1361,7 @@ button.btn.primary {
   }
 
   .toast {
-    top: calc(56px + var(--safe-top));
+    bottom: calc(74px + var(--safe-bottom));
   }
 
   .armed-badge {

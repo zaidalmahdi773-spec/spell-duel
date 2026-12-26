@@ -545,7 +545,7 @@ export function createHud(root) {
       setClass(wavePill, 'wavePill', 'status-chip wave-chip hidden');
     }
 
-    // شريط صحة الزعيم (من view.boss) أو الخصم العادي
+    // شريط صحة الزعيم (من view.boss) أو الخصم العادي (يُخفى شريط الخصم في وضع المطاردة)
     const boss = view.boss;
     if (boss) {
       const el = Object.hasOwn(WEAKNESS_MAP, boss.element) ? boss.element : 'fire';
@@ -562,6 +562,9 @@ export function createHud(root) {
       setHtml(bossWeakIcon, 'bossWeakIcon', SPELL_SVGS[weakEl]);
       setText(bossHpText, 'bossHpText', `${Math.round(bHp)}`);
       setStyle(bossHpBar, 'bossHpBar', 'width', bPct);
+    } else if (huntActive) {
+      setClass(bossBarWrap, 'bossBarWrap', 'boss-bar-wrap hidden');
+      setClass(enemyHpWrap, 'enemyHpWrap', 'enemy-hp-wrap hidden');
     } else {
       setClass(bossBarWrap, 'bossBarWrap', 'boss-bar-wrap hidden');
       setClass(enemyHpWrap, 'enemyHpWrap', 'enemy-hp-wrap');
@@ -591,15 +594,17 @@ export function createHud(root) {
     setClass(
       connPill,
       'connPill',
-      'status-chip' + (conn.state && conn.state !== 'offline' ? ' ' + conn.state : '')
+      huntActive
+        ? 'status-chip hidden'
+        : 'status-chip' + (conn.state && conn.state !== 'offline' ? ' ' + conn.state : '')
     );
 
     // "ضربة قادمة" تظهر في التدريب فقط
     setClass(incomingBtn, 'incomingBtn', trainingOnly ? 'action-btn incoming' : 'action-btn incoming hidden');
 
-    // عرض وضعية اليد فقط دون أي ربط باسم تعويذة
+    // عرض وضعية اليد فقط دون أي ربط باسم تعويذة (تُخفى في وضع المطاردة)
     const pose = view.gesture && Object.hasOwn(POSE_LABELS, view.gesture) ? view.gesture : 'none';
-    setClass(gesturePill, 'gesturePill', 'status-chip');
+    setClass(gesturePill, 'gesturePill', huntActive ? 'status-chip hidden' : 'status-chip');
     setText(gestureText, 'gestureText', `الوضعية: ${POSE_LABELS[pose]}`);
 
     // القدرة المفعّلة تأتي من view.selectedSpell فقط (أو null)
