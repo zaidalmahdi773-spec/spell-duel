@@ -6,7 +6,7 @@ import { angleDelta } from '../core/orientation.js';
 export const SEALS_NEEDED = 3;
 export const MIN_SITE_GAP = 50;     // أدنى فصل زاوي بين المواقع الرئيسية (درجة)
 export const MIN_ITEM_GAP = 20;     // أدنى فصل للعناصر المتفرقة
-export const START_RANGE = 30;      // أول موقع ضمن ±30 من البداية
+export const START_RANGE = [60, 90]; // أول موقع على بعد 60–90° من البداية
 export const PITCH_MIN = -15, PITCH_MAX = 20;
 export const ITEM_KINDS = ['essence', 'health', 'mana'];
 export const GUARD_TYPES = ['ember', 'frost', 'whirl'];
@@ -45,8 +45,9 @@ export function createWorld(seed = 1) {
     return e;
   };
 
-  // أول ختم ضمن ±5 من البداية (وهو داخل ±30 المطلوبة)، والبقية على شبكة 60° مع اهتزاز بسيط.
-  const seal0Yaw = randRange(rng, -5, 5);
+  // أول ختم على بعد 60–90° من البداية (فلا يبدأ الاشتباك فور فتح الوضع)، والبقية على شبكة 60° حوله مع اهتزاز بسيط.
+  const sealDir = rng() < 0.5 ? -1 : 1;
+  const seal0Yaw = norm(sealDir * randRange(rng, START_RANGE[0], START_RANGE[1]));
   add('seal', seal0Yaw, randRange(rng, -10, 12), { seal: 0 });
   const slots = shuffled(rng, [60, 120, 180, 240, 300]);
   const majors = [];
@@ -57,7 +58,7 @@ export function createWorld(seed = 1) {
   const kinds = shuffled(rng, ['chest', 'chest', 'seal', 'seal', 'portal']);
   for (const slot of slots) {
     const kind = kinds[slots.indexOf(slot)];
-    const yaw = slot + jitter();
+    const yaw = seal0Yaw + slot + jitter();
     const pitch = kind === 'portal' ? randRange(rng, -5, 10) : randRange(rng, -12, 16);
     if (kind === 'seal') {
       const seal = s++;

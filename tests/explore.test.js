@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, SEALS_NEEDED, MIN_SITE_GAP, MIN_ITEM_GAP, PITCH_MIN, PITCH_MAX, majorSites, sealsCleared } from '../src/game/world.js';
-import { headingQuat, projectHeading, markersFor, enemiesForEntity } from '../src/game/explore-view.js';
+import { headingQuat, projectHeading, markersFor, enemiesForEntity, facingEnemies } from '../src/game/explore-view.js';
+import { edgeArrowAngle } from '../src/ui/radar.js';
 import { createExplore, FOCUS_HOLD_MS } from '../src/game/explore.js';
 import { slerpQuat } from '../src/input/orientation-sensor.js';
 import { loadSave, recordRun, defaultSave } from '../src/game/save.js';
@@ -34,9 +35,42 @@ test('العالم: البذرة نفسها تعطي العالم نفسه، و�
       assert.ok(e.pitch >= PITCH_MIN && e.pitch <= PITCH_MAX);
       assert.ok(e.yaw >= 0 && e.yaw < 360);
     }
-    // أول ختم ضمن ±30 من بداية اللاعب.
+    // أول ختم على بعد 60–90° من بداية اللاعب (لا اشتباك فوري عند فتح الوضع).
     const first = ents.find((e) => e.data.seal === 0);
-    assert.ok(Math.abs(angleDelta(0, first.yaw)) <= 30);
+    const off = Math.abs(angleDelta(0, first.yaw));
+    assert.ok(off >= 60 && off <= 90, `أول ختم على بعد ${off}°`);
+  }
+});
+
+test('خطأ 1: الوحش خلف اللاعب front:false فلا يُرسم ولا شريط صحة ولا حجب يد', () => {
+  const makeEnc = () => ({ getEnemies: () => [{ id: 1, type: 'ember', nx: 0.5, ny: 0.3, sizeRatio: 0.078, state: 'idle', progress: 0, element: 'fire', hpRatio: 1 }] });
+  const behind = enemiesForEntity({ encounter: makeEnc(), entity: { yaw: 180, pitch: 0 }, heading: { yaw: 0, pitch: 0 }, width: W, height: H, minSide: W, time: 0 });
+  assert.equal(behind.length, 1);
+  assert.equal(behind[0].front, false);
+  assert.equal(behind[0].onScreen, false);
+  assert.equal(facingEnemies(behind).length, 0);
+  const front = enemiesForEntity({ encounter: makeEnc(), entity: { yaw: 0, pitch: 0 }, heading: { yaw: 0, pitch: 0 }, width: W, height: H, minSide: W, time: 0 });
+  assert.equal(front[0].front, true);
+  assert.equal(facingEnemies(front).length, 1);
+});
+
+test('خطأ 2: زاوية سهم الحافة صحيحة رأسياً (atan2(-cos, sin))', () => {
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  assert.ok(near(edgeArrowAngle(0), -Math.PI / 2), 'هدف أعلى → سهم لأعلى');
+  assert.ok(near(edgeArrowAngle(90), 0), 'هدف يمين → سهم لليمين');
+  assert.ok(near(Math.abs(edgeArrowAngle(-90)), Math.PI), 'هدف يسار → سهم لليسار');
+  assert.ok(near(edgeArrowAngle(180), Math.PI / 2), 'هدف أسفل → سهم لأسفل');
+});
+
+test('خطأ 3: الوحش يبقى داخل الشاشة أثناء القتال عند طرفي حركته', () => {
+  for (const nx of [0.15, 0.5, 0.85]) {
+    for (const ny of [0.22, 0.45]) {
+      const enc = { getEnemies: () => [{ id: 1, type: 'ember', nx, ny, sizeRatio: 0.078, state: 'idle', progress: 0, element: 'fire', hpRatio: 1 }] };
+      const [e] = enemiesForEntity({ encounter: enc, entity: { yaw: 0, pitch: 0 }, heading: { yaw: 0, pitch: 0 }, width: W, height: H, minSide: W, time: 0 });
+      assert.ok(e.front && e.onScreen, `nx=${nx} ny=${ny}`);
+      assert.ok(e.x > 30 && e.x < W - 30, `x=${e.x} عند nx=${nx}`);
+      assert.ok(e.y > 30 && e.y < H - 30, `y=${e.y} عند ny=${ny}`);
+    }
   }
 });
 

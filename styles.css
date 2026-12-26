@@ -239,6 +239,17 @@ canvas#fx {
   display: none;
 }
 
+/* نص الحالة يأخذ عرض الشريط كاملاً ولا يُقطع عند عرض 390 */
+.status-chip.status-main {
+  max-width: 100%;
+  flex: 0 1 auto;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+  text-align: start;
+}
+
 .wave-chip,
 .essence-chip,
 .combo-chip {

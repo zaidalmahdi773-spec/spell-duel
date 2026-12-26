@@ -7,6 +7,12 @@ const COLORS = {
 };
 const HALF_FOV = 31;   // نصف مجال الرؤية الأفقي التقريبي للشاشة العمودية
 
+// زاوية سهم الحافة لفرق زاوي deg (موجب = يمين). الاتجاه الصحيح: atan2(-cos, sin).
+export function edgeArrowAngle(deg) {
+  const rel = deg * Math.PI / 180;
+  return Math.atan2(-Math.cos(rel), Math.sin(rel));
+}
+
 export function createRadar(root) {
   const doc = root.ownerDocument || document;
   const box = doc.createElement('div');
@@ -91,7 +97,7 @@ export function createRadar(root) {
       const mx = W / 2, my = H / 2;
       const k = Math.min((W / 2 - 34) / Math.max(1e-6, Math.abs(Math.sin(rel))), (H / 2 - 96) / Math.max(1e-6, Math.abs(Math.cos(rel))));
       const x = mx + Math.sin(rel) * k, y = my - Math.cos(rel) * k;
-      const ang = Math.atan2(Math.cos(rel), Math.sin(rel));
+      const ang = edgeArrowAngle(deg);
       ag.save();
       ag.translate(x, y);
       ag.rotate(ang);

@@ -52,14 +52,20 @@ export function markersFor({ entities, heading, width, height, time, engagedId =
   return out;
 }
 
+// الأعداء القابلون للرسم: من ليس front:false (خلف اللاعب تعيد project له (0,0) فلا يُرسم ولا شريط صحة ولا حجب يد).
+export function facingEnemies(enemies) {
+  return (enemies || []).filter((e) => e.front !== false);
+}
+
 // أعداء الاشتباك من encounter إلى إحداثيات العالم ثم إلى الشاشة. الكائن قد يكون خارج الشاشة.
+// معامل yaw/pitch = 24 يبقي الكائن داخل الشاشة أثناء القتال (كان 40 يدفعه للحافة).
 export function enemiesForEntity({ encounter, entity, heading, width, height, minSide, time }) {
   if (!encounter) return [];
   const list = encounter.getEnemies(time);
   const out = [];
   for (const e of list) {
-    const yaw = entity.yaw + (e.nx - 0.5) * 40;
-    const pitch = entity.pitch + (0.5 - e.ny) * 40;
+    const yaw = entity.yaw + (e.nx - 0.5) * 24;
+    const pitch = entity.pitch + (0.5 - e.ny) * 24;
     const p = projectHeading(heading, yaw, pitch, width, height);
     const dist = Math.hypot(p.x - width / 2, p.y - height / 2);
     out.push({

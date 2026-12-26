@@ -15,6 +15,7 @@ import { drawImpact, spawnImpactBurst } from './fx/impacts.js';
 import { drawCreature, creatureTop, IMAGE_SCALE } from './creatures/index.js';
 import { drawLoot, drawProps } from './items.js';
 import { drawMarkers } from './explore-markers.js';
+import { facingEnemies } from '../game/explore-view.js';
 import { createLightProbe } from './light.js';
 import { drawHandCutout, handOverlapsHandTarget } from './occlusion.js';
 
@@ -218,7 +219,7 @@ export function createRenderer(canvas, { video = null } = {}) {
     if (frame.target) drawTarget(ctx, frame.target, width, height, tSec);
 
     const brightness = video ? light.sample(tSec * 1000) : null;
-    const enemies = frame.enemies || [];
+    const enemies = facingEnemies(frame.enemies);
     const aliveIds = new Set(enemies.map((e) => e.id));
     for (const id of presence.keys()) if (!aliveIds.has(id)) presence.delete(id);
     const drawnEnemies = [];
