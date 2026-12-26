@@ -1,10 +1,10 @@
 // تتبع اليد: تحميل MediaPipe، تنعيم النقاط، تحويلها لبكسلات الشاشة، وتشغيل قدرات اليد.
 import { createCoverMapper } from '../core/coords.js';
-import { readHand, aimFromPoints, createStabilizer } from '../core/gestures.js';
+import { readHand, reticleFromPoints, createStabilizer } from '../core/gestures.js';
 import { createAbilityController } from '../core/ability-controller.js';
 
 const SMOOTH_ALPHA = 0.45;
-const STABLE_HOLD_MS = 140;
+const STABLE_HOLD_MS = 100;
 
 let smoothedLandmarks = null;
 let handLandmarker = null;
@@ -70,7 +70,7 @@ export function smoothLandmarks(raw) {
 }
 
 // منطق الإطار الواحد: نقاط اليد بالبكسل + النقاط ثلاثية الأبعاد → إشارة مثبتة → أحداث القدرة.
-// readHand تقرأ worldLandmarks كي تُعرف السبابة نحو العمق، وaimFromPoints تقرأ نقاط الشاشة.
+// readHand تقرأ worldLandmarks كي تُعرف السبابة نحو العمق، وreticleFromPoints تقرأ نقاط الشاشة.
 // points = null تعني اختفاء اليد، فتُصفَّر حالة المثبّت والتنعيم ولا تُستدعى controller.reset().
 export function processHand(points, worldLandmarks, t, { clipped = false } = {}) {
   if (!points) {
@@ -82,7 +82,7 @@ export function processHand(points, worldLandmarks, t, { clipped = false } = {})
   // يد خارجة من حافة الصورة تُقرأ أصابعها منطوية؛ لا تُحسب قبضة
   const pose = clipped && raw.gesture === 'fist' ? 'none' : raw.gesture;
   const gesture = stabilizer.update(pose, t);
-  const aim = aimFromPoints(points);
+  const aim = reticleFromPoints(points);
   const events = abilityController.update({ gesture, t });
   return { points, gesture, events, aim };
 }

@@ -6,7 +6,7 @@ export const SPELLS = {
     icon: '🔥',
     damage: 25,
     cost: 25,
-    travelMs: 1100,
+    travelMs: 650,
     colorA: '#ffd166',
     colorB: '#ff6a1a',
     btnText: '🔥 إطلاق نار'
@@ -17,7 +17,7 @@ export const SPELLS = {
     icon: '⚡',
     damage: 20,
     cost: 25,
-    travelMs: 600,
+    travelMs: 350,
     colorA: '#fef08a',
     colorB: '#38bdf8',
     btnText: '⚡ إطلاق برق'
@@ -28,7 +28,7 @@ export const SPELLS = {
     icon: '❄️',
     damage: 15,
     cost: 20,
-    travelMs: 950,
+    travelMs: 550,
     colorA: '#ecfeff',
     colorB: '#22d3ee',
     btnText: '❄️ إطلاق جليد'
@@ -39,7 +39,7 @@ export const SPELLS = {
     icon: '🟣',
     damage: 35,
     cost: 45,
-    travelMs: 1600,
+    travelMs: 900,
     colorA: '#f5d0fe',
     colorB: '#9333ea',
     btnText: '🟣 إطلاق طاقة'

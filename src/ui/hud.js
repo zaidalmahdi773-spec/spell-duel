@@ -83,12 +83,12 @@ const MUTE_SVG_ON = '<path d="M4 9h4l5-4v14l-5-4H4V9Z" fill="none" stroke="curre
 const MUTE_SVG_OFF = '<path d="M4 9h4l5-4v14l-5-4H4V9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>';
 
 const TUTORIAL_STEPS = [
-  { id: 'horns', title: 'فعّل الكهرباء', hint: 'ارفع السبابة والخنصر واجمع بقية الأصابع' },
-  { id: 'point', title: 'أطلق', hint: 'مدّ السبابة فقط ووجّهها نحو الهدف' },
-  { id: 'fist', title: 'ألغِ', hint: 'اقبض يدك بالكامل لإلغاء القدرة المفعّلة' },
+  { id: 'point', title: 'فعّل الكهرباء', hint: 'ارفع السبابة وحدها نحو الأعلى' },
+  { id: 'palm', title: 'أطلق', hint: 'افتح كفّك بالكامل وضع العلامة على الهدف' },
+  { id: 'fist', title: 'ألغِ التعويذة', hint: 'أغلق قبضتك وثبّتها لحظة' },
   { id: 'victory', title: 'فعّل الجليد', hint: 'ارفع السبابة والوسطى معاً' },
   { id: 'three', title: 'فعّل النار', hint: 'ارفع السبابة والوسطى والبنصر' },
-  { id: 'palm', title: 'ارفع الدرع', hint: 'افتح كفّك بالكامل لرفع الدرع أو خفضه' }
+  { id: 'horns', title: 'ارفع الدرع', hint: 'ارفع السبابة والخنصر لرفع الدرع أو خفضه' }
 ];
 
 const FIRE_LABELS = {

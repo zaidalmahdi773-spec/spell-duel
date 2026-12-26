@@ -88,8 +88,8 @@ function handleAbilityEvents(events, t, aim) {
       else if (inHunt()) hunt.castSpell(ev.spell, aim || currentAim);
       else {
         const a = aim || currentAim;
-        const ox = a ? a.x : (state.handDetected ? state.aimPoint.x : width * 0.5);
-        const oy = a ? a.y : (state.handDetected ? state.aimPoint.y : height * 0.8);
+        const ox = a ? (a.ox ?? a.x) : (state.handDetected ? state.palmCenter.x : width * 0.5);
+        const oy = a ? (a.oy ?? a.y) : (state.handDetected ? state.palmCenter.y : height * 0.8);
         const shot = trainingTarget(a, ox, oy, state.target.x * width, state.target.y * height, width, height);
         castSpell(ev.spell, ox, oy, shot.x, shot.y, shot.miss);
       }
@@ -153,7 +153,7 @@ function loop(now) {
   const armed = armedAbility();
   renderer.draw(buildFrame({
     tSec: now / 1000, width, height, state, currentLandmarks, mode, session, combat, hunt,
-    armed, equipped: abilityController.spell, showSkeleton
+    armed, equipped: abilityController.spell, showSkeleton, aim: currentAim
   }), dt);
   hud.update(buildHudView({
     mode, session, combat, hunt, abilityController, armed,
@@ -193,7 +193,7 @@ hud.on('start-demo', () => {
   session.close();
   abilityController.reset();
   setStatus('وضع المحاكاة — اختر تعويذة واضغط على الشاشة', 'live');
-  hud.toast('اضغط أي تعويذة بالأسفل، ثم وجّه السبابة نحو الهدف أو المس الشاشة للإطلاق', 2600);
+  hud.toast('اضغط أي تعويذة بالأسفل، ثم افتح كفّك نحو الهدف أو المس الشاشة للإطلاق', 2600);
 });
 // الكاميرا تُفتح قبل بدء الرحلة كي لا تهاجم الكائنات أثناء طلب الإذن وتحميل النموذج.
 hud.on('start-hunt', async () => {
@@ -241,7 +241,7 @@ hud.on('fire', () => {
     const phase = hunt.getPhase();
     if (phase === 'relic' || phase === 'collect') return;
     if (!spell) { hud.toast('اختر تعويذة أولاً', 1400); return; }
-    const fallback = state.handDetected ? { x: currentAim ? currentAim.x : state.aimPoint.x, y: currentAim ? currentAim.y : state.aimPoint.y, forward: true } : { x: width * 0.5, y: height * 0.8, forward: true };
+    const fallback = { x: width * 0.5, y: height * 0.8, forward: true };
     hunt.castSpell(spell, currentAim || fallback);
     return;
   }

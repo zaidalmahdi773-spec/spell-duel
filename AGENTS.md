@@ -29,6 +29,7 @@
 
 وضعيات اليد من `readHand` في `src/core/gestures.js` (أسماء وضعيات لا أسماء تعاويذ):
 `palm` (كف مفتوحة) `fist` (قبضة) `point` (سبابة ممدودة) `victory` (سبابة ووسطى) `three` (ثلاثة أصابع) `horns` (سبابة وخنصر) و`none`.
+دلالات الوضعيات: `palm` = إطلاق التعويذة المسلّحة، `horns` = درع، `point` = تفعيل البرق، `fist` = إلغاء.
 في `frame.hand.gesture` تمرّر القدرة المسلّحة (`abilityController.spell || 'none'`)، أما `view.gesture` فيحمل اسم الوضعية.
 
 ```js

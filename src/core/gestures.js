@@ -41,6 +41,12 @@ export function aimFromPoints(pts, forwardRatio = 0.45) {
   return { x: tip.x, y: tip.y, dx: dx / len, dy: dy / len, forward: false };
 }
 
+// علامة التصويب فوق الكف: حيث تضع يدك تذهب التعويذة (أثبت من اتجاه إصبع نحو العمق).
+export function reticleFromPoints(pts, lift = 1.2) {
+  const palm = Math.hypot(pts[9].x - pts[0].x, pts[9].y - pts[0].y) || 1;
+  return { x: pts[9].x, y: pts[9].y - palm * lift, ox: pts[9].x, oy: pts[9].y, reticle: true };
+}
+
 // لا تتغير الإشارة إلا إذا ثبتت الجديدة مدة holdMs (مستقل عن عدد الإطارات).
 export function createStabilizer(holdMs = 140) {
   let stable = 'none', candidate = 'none', since = 0;

@@ -3,7 +3,8 @@ import { SPELLS } from '../game/spells.js';
 import { drawTarget, drawHandSkeleton } from './effects.js';
 import { createParticleField } from './particles.js';
 import { createPool } from './fx/pool.js';
-import { SPRITES } from './fx/sprites.js';
+import { SPRITES, drawSprite } from './fx/sprites.js';
+import { createTrails, drawReticle } from './fx/trail.js';
 import { drawFire } from './fx/fire.js';
 import { drawLightning } from './fx/lightning.js';
 import { drawIce } from './fx/ice.js';
@@ -22,6 +23,8 @@ export function createRenderer(canvas) {
   const pool = createPool();
   const floats = createParticleField();
   const impacts = [];
+  const trails = createTrails();
+  const muzzles = [];
   let width = 0;
   let height = 0;
   let lastTarget = null;
@@ -43,6 +46,8 @@ export function createRenderer(canvas) {
     pool.clear();
     floats.clear();
     impacts.length = 0;
+    muzzles.length = 0;
+    trails.clear();
     shieldSince = -1;
     rippleSince = -1;
     ripplePending = false;
@@ -54,16 +59,17 @@ export function createRenderer(canvas) {
     if (!event) return;
     if (event.type === 'cast') {
       const sprite = SPRITES[event.spell] || SPRITES.fire;
-      const count = event.spell === 'lightning' ? 12 : 10;
+      const count = 26;
+      muzzles.push({ x: event.x, y: event.y, sprite, t: 0 });
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
-        const spd = 60 + Math.random() * 120;
+        const spd = 120 + Math.random() * 260;
         pool.spawn({
           x: event.x, y: event.y,
           vx: Math.cos(a) * spd,
           vy: Math.sin(a) * spd,
           maxLife: 0.3 + Math.random() * 0.25,
-          size: event.spell === 'arcane' ? 10 : 7,
+          size: event.spell === 'arcane' ? 18 : 14,
           sprite
         });
       }
@@ -115,7 +121,7 @@ export function createRenderer(canvas) {
       const ty = lastTarget ? lastTarget.y * height : height * 0.34;
       x = width * 0.5 + (tx - width * 0.5) * p.progress;
       y = height * 0.78 + (ty - height * 0.78) * p.progress;
-      r = (p.spell === 'arcane' ? 38 : 26) * (1 - p.progress * 0.62);
+      r = Math.min(width, height) * (p.spell === 'arcane' ? 0.19 : 0.14) * (1 - p.progress * 0.4);
     }
     return { x, y, r: r ?? 26 };
   }
@@ -185,7 +191,7 @@ export function createRenderer(canvas) {
     // هالة القدرة المسلّحة حول الكف، أو أسفل وسط الشاشة إن اختفت اليد
     if (frame.armed && frame.armed !== 'shield' && SPELL_DRAW[frame.armed]) {
       const handPoint = hand && hand.points ? hand.points[9] : null;
-      const auraR = Math.min(width, height) * 0.08;
+      const auraR = Math.min(width, height) * 0.12;
       const x = handPoint ? handPoint.x : width * 0.5;
       const y = handPoint ? handPoint.y : height - auraR - 18;
       drawAura(ctx, { x, y, radius: auraR, time: tSec, spell: frame.armed, alpha: 1, pool });
@@ -193,8 +199,10 @@ export function createRenderer(canvas) {
 
     drawShieldLayer(frame, tSec, dt);
 
+    trails.prune(frame.projectiles);
     for (const p of frame.projectiles) {
       const pos = projectilePos(p);
+      if (p.direction !== 'in') trails.draw(ctx, p, pos);
       const fn = SPELL_DRAW[p.spell] || drawFire;
       fn(ctx, {
         x: pos.x, y: pos.y, radius: pos.r,
@@ -212,9 +220,18 @@ export function createRenderer(canvas) {
       const im = impacts[i];
       im.t += dt;
       const p = Math.min(1, im.t / im.dur);
-      drawImpact(ctx, im.kind, im.x, im.y, p, Math.min(width, height) * 0.13);
+      drawImpact(ctx, im.kind, im.x, im.y, p, Math.min(width, height) * 0.26);
       if (im.t >= im.dur) impacts.splice(i, 1);
     }
+
+    for (let i = muzzles.length - 1; i >= 0; i--) {
+      const m = muzzles[i];
+      m.t += dt;
+      const p = m.t / 0.22;
+      if (p >= 1) { muzzles.splice(i, 1); continue; }
+      drawSprite(ctx, m.sprite, m.x, m.y, Math.min(width, height) * (0.12 + p * 0.22), 1 - p, true);
+    }
+    if (frame.reticle) drawReticle(ctx, frame.reticle, Math.min(width, height) * 0.055, tSec);
 
     floats.drawFloaters(ctx, dt);
   }

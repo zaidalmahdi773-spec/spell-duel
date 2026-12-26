@@ -62,22 +62,20 @@ test('اختفاء اليد يصفّر المثبّت والتنعيم ولا ي
   assert.equal(abilityController.spell, 'fire');
 });
 
-test('الإشارة بالسبابة تطلق النار وaim يحمل موضع السبابة واتجاهها', () => {
+test('الكف تطلق النار وaim علامة تصويب فوق الكف', () => {
   resetTracker();
   abilityController.reset();
   processHand(THREE, null, 0);
   processHand(THREE, null, 150);
   processHand(THREE, null, 400);
 
-  processHand(POINT, null, 650);
-  const pointing = processHand(POINT, null, 800);
-  assert.equal(pointing.gesture, 'point');
-  const shot = processHand(POINT, null, 900);
+  const PALM = hand([1, 1, 1, 1]);
+  processHand(PALM, null, 650);
+  const shot = processHand(PALM, null, 800);
   assert.deepEqual(types(shot.events), ['cast:fire']);
-  assert.equal(shot.aim.x, POINT[8].x);
-  assert.equal(shot.aim.y, POINT[8].y);
-  assert.equal(shot.aim.forward, false);
-  assert.ok(Math.abs(Math.hypot(shot.aim.dx, shot.aim.dy) - 1) < 1e-9);
+  assert.equal(shot.aim.reticle, true);
+  assert.equal(shot.aim.x, PALM[9].x);
+  assert.ok(shot.aim.y < PALM[9].y);
 });
 
 test('النقاط ثلاثية الأبعاد تُقرأ للسبابة نحو العمق', () => {

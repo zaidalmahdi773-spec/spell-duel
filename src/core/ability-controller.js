@@ -1,10 +1,11 @@
 // وضعية اليد أمر، لا تحكم مستمر. دوال نقية: الوقت بالمللي ثانية.
 // المدخل gesture هو ناتج createStabilizer على readHand.
-//   victory / horns / three  تفعّل قدرة وتبقى. ما دامت قدرة مسلّحة لا تبدّلها وضعية أخرى
-//   fist    تلغي القدرة (الطريق الوحيد لإلغائها بالإيماءة)      palm  ترفع الدرع أو تنزله      point  تطلق
+//   point / victory / three  تفعّل تعويذة وتبقى (برق / جليد / نار)
+//   palm   تطلق التعويذة المسلّحة        fist  تلغيها        horns  ترفع الدرع أو تنزله
+// الإطلاق (كف مفتوحة) والإلغاء (قبضة) أبعد وضعيتين عن بعضهما، فلا يختلطان.
 
 export const DEFAULT_MAP = {
-  horns: 'lightning',   // روك
+  point: 'lightning',   // سبابة للأعلى
   victory: 'ice',       // نصر
   three: 'fire',        // ثلاثة أصابع
 };
@@ -14,17 +15,17 @@ export function createAbilityController({
   map = DEFAULT_MAP,
   armMs = 250,
   cancelMs = 600,      // طويلة لأن اليد المسترخية تشبه القبضة
-  palmMs = 300, releaseMs = 400,
-  pointMs = 100, repeatMs = 900, castGuardMs = 300,
+  shieldMs = 250, releaseMs = 400,
+  repeatMs = 650, castGuardMs = 250,
 } = {}) {
   let spell, shield, armedAt, pose, since, used;
-  let palmSeen, palmSince, palmUsed, pointSeen, shotAt, fresh;
+  let hornsSeen, hornsSince, hornsUsed, palmSeen, shotAt, fresh;
 
   function reset() {
     spell = null; shield = false; armedAt = -Infinity;
     pose = 'none'; since = 0; used = false;
-    palmSeen = -Infinity; palmSince = 0; palmUsed = false;
-    pointSeen = -Infinity; shotAt = -Infinity; fresh = false;
+    hornsSeen = -Infinity; hornsSince = 0; hornsUsed = false;
+    palmSeen = -Infinity; shotAt = -Infinity; fresh = false;
   }
   reset();
 
@@ -49,12 +50,12 @@ export function createAbilityController({
       if (gesture !== pose) { pose = gesture; since = t; used = false; }
       const held = t - since;
 
-      if (pose === 'palm') {
-        // رفعة جديدة فقط بعد غياب الكف releaseMs، كي لا يقلب انقطاعُ التتبع الدرعَ
-        if (t - palmSeen > releaseMs) { palmSince = t; palmUsed = false; }
-        palmSeen = t;
-        if (!palmUsed && t - palmSince >= palmMs) {
-          palmUsed = true;
+      if (pose === 'horns') {
+        // رفعة جديدة فقط بعد غياب الإشارة releaseMs، كي لا يقلب انقطاعُ التتبع الدرعَ
+        if (t - hornsSeen > releaseMs) { hornsSince = t; hornsUsed = false; }
+        hornsSeen = t;
+        if (!hornsUsed && t - hornsSince >= shieldMs) {
+          hornsUsed = true;
           shield = !shield;
           events.push({ type: shield ? 'shield-on' : 'shield-off' });
         }
@@ -64,20 +65,19 @@ export function createAbilityController({
           spell = null;
           events.push({ type: 'cancel' });
         }
-      } else if (Object.hasOwn(map, pose)) {
-        if (!used && !spell && held >= armMs) {
-          used = true;
-          arm(map[pose], t, events);
-        }
-      } else if (pose === 'point') {
-        if (since === t) fresh = t - pointSeen > 250;   // ومضة قصيرة ليست إشارة جديدة
-        pointSeen = t;
-        if (spell && held >= pointMs && t - armedAt >= castGuardMs &&
-            (fresh || t - shotAt >= repeatMs)) {
+      } else if (pose === 'palm') {
+        if (since === t) fresh = t - palmSeen > 200;   // ومضة قصيرة ليست إشارة جديدة
+        palmSeen = t;
+        if (spell && t - armedAt >= castGuardMs && (fresh || t - shotAt >= repeatMs)) {
           fresh = false;
           shotAt = t;
           lower(events);
           events.push({ type: 'cast', spell });
+        }
+      } else if (Object.hasOwn(map, pose)) {
+        if (!used && !spell && held >= armMs) {
+          used = true;
+          arm(map[pose], t, events);
         }
       }
       return events;

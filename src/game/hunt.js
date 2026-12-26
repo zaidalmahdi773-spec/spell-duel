@@ -113,7 +113,7 @@ export function createHunt({ emit, flash, shake, toast, playSFX, vibrate, now, g
       } else if (ev.type === 'enemy-attack') {
         const sp = SPELLS[ev.spell];
         playSFX('incoming');
-        toast(`${sp.icon} ${sp.name} قادمة! ارفع كفك للصد`, 1500);
+        toast(`${sp.icon} ${sp.name} قادمة! إشارة الدرع (سبابة وخنصر) للصد`, 1500);
       } else if (ev.type === 'enemy-hit') {
         if (!ev.chained) {
           playSFX('hit'); vibrate(28);
@@ -199,7 +199,7 @@ export function createHunt({ emit, flash, shake, toast, playSFX, vibrate, now, g
       return [];
     }
     const path = shotPath(aim, enemiesFor(encounter, width, height, t), width, height);
-    const ox = aim ? aim.x : width * 0.5, oy = aim ? aim.y : height * 0.8;
+    const ox = aim ? (aim.ox ?? aim.x) : width * 0.5, oy = aim ? (aim.oy ?? aim.y) : height * 0.8;
     playSFX(id); vibrate(id === 'arcane' ? 45 : 22);
     emit({ type: 'cast', spell: id, x: ox, y: oy });
     if (id === 'lightning') flash('bolt');

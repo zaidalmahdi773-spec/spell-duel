@@ -1,7 +1,8 @@
 // بناء frame للعارض و view للواجهة من حالة الوحدات. بلا DOM وبلا رسم.
 import { MAX_HP, MAX_MANA, MAX_SHIELD } from './rules.js';
+import { pickTarget, assistRadius, AIM_TOLERANCE_DEG } from './targeting.js';
 
-export function buildFrame({ tSec, width, height, state, currentLandmarks, mode, session, combat, hunt, armed, equipped, showSkeleton }) {
+export function buildFrame({ tSec, width, height, state, currentLandmarks, mode, session, combat, hunt, armed, equipped, showSkeleton, aim = null }) {
   const duel = mode === 'duel' && session.isActive() ? session.getDuel() : null;
   const hunting = mode === 'hunt';
   const player = duel ? duel.getMe() : hunting ? hunt.getPlayer() : combat.getPlayer();
@@ -13,7 +14,7 @@ export function buildFrame({ tSec, width, height, state, currentLandmarks, mode,
   }
   let shield = null;
   if (player.shieldUp) {
-    const palmShield = state.handDetected && state.gesture === 'palm';
+    const palmShield = state.handDetected && state.gesture === 'horns';
     const sx = palmShield ? state.palmCenter.x : width * 0.5;
     const sy = palmShield ? state.palmCenter.y : height * 0.54;
     const sr = Math.min(width, height) * (palmShield ? 0.19 : 0.26);
@@ -52,7 +53,13 @@ export function buildFrame({ tSec, width, height, state, currentLandmarks, mode,
   const enemies = hunting ? hunt.getEnemies(width, height) : [];
   const loot = hunting ? hunt.getLoot(width, height) : [];
   const props = hunting ? hunt.getProps(width, height) : [];
-  return { time: tSec, hand, shield, projectiles, armed, showSkeleton, target, enemies, loot, props };
+  let reticle = null;
+  if (aim && aim.reticle && state.handDetected && equipped) {
+    const list = hunting ? enemies : target ? [{ id: 0, x: target.x * width, y: target.y * height, hpRatio: 1 }] : [];
+    const lock = pickTarget(list, aim, AIM_TOLERANCE_DEG, assistRadius(width, height));
+    reticle = { x: aim.x, y: aim.y, spell: equipped, lock: lock ? { x: lock.x, y: lock.y } : null };
+  }
+  return { reticle, time: tSec, hand, shield, projectiles, armed, showSkeleton, target, enemies, loot, props };
 }
 
 export function buildHudView({ mode, session, combat, hunt, abilityController, armed, gesture, status, muted, showSkeleton }) {

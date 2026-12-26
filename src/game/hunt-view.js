@@ -69,7 +69,7 @@ export function projectilesFor(shots, encounter, width, height) {
       id: 'p' + p.id, spell: p.spell, direction: 'out', progress: prog,
       x: p.startX + (p.targetX - p.startX) * prog,
       y: p.startY + (p.targetY - p.startY) * prog,
-      r: (p.spell === 'arcane' ? 38 : 26) * (1 - prog * 0.62)
+      r: min * (p.spell === 'arcane' ? 0.19 : 0.14) * (1 - prog * 0.4)
     };
   });
   if (!encounter) return list;
